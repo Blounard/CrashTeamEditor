@@ -249,9 +249,9 @@ void App::InitUISettings()
 		const nlohmann::json& visTreeSettings = json["VisTreeSettings"];
 		if (visTreeSettings.contains("CenterOnlySamples")) { VisTreeSettings::centerOnlySamples = visTreeSettings["CenterOnlySamples"]; }
 		if (visTreeSettings.contains("CommutativeRays")) { VisTreeSettings::commutativeRays = visTreeSettings["CommutativeRays"]; }
-		if (visTreeSettings.contains("SelfTargetNearClip")) { VisTreeSettings::selfTargetNearClip = visTreeSettings["SelfTargetNearClip"]; }
-		if (visTreeSettings.contains("NearClipDistance")) { VisTreeSettings::nearClipDistance = visTreeSettings["NearClipDistance"]; }
-		if (visTreeSettings.contains("FarClipDistance")) { VisTreeSettings::farClipDistance = visTreeSettings["FarClipDistance"]; }
+		if (visTreeSettings.contains("MaxVisibilityDist")) { VisTreeSettings::maxVisibilityDist = visTreeSettings["MaxVisibilityDist"]; }
+		if (visTreeSettings.contains("RaySourceRadius")) { VisTreeSettings::raySourceRadius = visTreeSettings["RaySourceRadius"]; }
+		if (visTreeSettings.contains("RayTargetRadius")) { VisTreeSettings::rayTargetRadius = visTreeSettings["RayTargetRadius"]; }
 	}
 	if (json.contains("BotPathSettings"))
 	{
@@ -433,9 +433,9 @@ void App::SaveUISettings(bool useDefault)
 	json["VisTreeSettings"] = {
 		{"CenterOnlySamples", VisTreeSettings::centerOnlySamples},
 		{"CommutativeRays", VisTreeSettings::commutativeRays},
-		{"SelfTargetNearClip", VisTreeSettings::selfTargetNearClip},
-		{"NearClipDistance", VisTreeSettings::nearClipDistance},
-		{"FarClipDistance", VisTreeSettings::farClipDistance},
+		{"MaxVisibilityDist", VisTreeSettings::maxVisibilityDist},
+		{"RaySourceRadius", VisTreeSettings::raySourceRadius},
+		{"RayTargetRadius", VisTreeSettings::rayTargetRadius},
 	};
 	json["BotPathSettings"] = {
 		{"UseManualPath", BotPathSettings::useManualPath},

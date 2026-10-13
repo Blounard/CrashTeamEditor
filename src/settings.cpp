@@ -58,9 +58,9 @@ bool BSPTreeSettings::separateMaterial = false;
 
 bool VisTreeSettings::centerOnlySamples = true;
 bool VisTreeSettings::commutativeRays = false;
-bool VisTreeSettings::selfTargetNearClip = true;
-float VisTreeSettings::nearClipDistance = -1.0f;
-float VisTreeSettings::farClipDistance = 1000.0f;
+float VisTreeSettings::maxVisibilityDist = 1000.0f;
+float VisTreeSettings::raySourceRadius = 20.0f;
+float VisTreeSettings::rayTargetRadius = 20.0f;
 
 bool BotPathSettings::useManualPath = false;
 bool BotPathSettings::normalizeNodeDist = true;

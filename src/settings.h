@@ -56,9 +56,9 @@ struct VisTreeSettings
 {
 	static bool centerOnlySamples;
 	static bool commutativeRays;
-	static bool selfTargetNearClip;
-	static float nearClipDistance;
-	static float farClipDistance;
+	static float maxVisibilityDist;
+	static float raySourceRadius;
+	static float rayTargetRadius;
 };
 
 struct BotPathSettings

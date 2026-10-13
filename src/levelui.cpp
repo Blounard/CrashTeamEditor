@@ -1873,16 +1873,16 @@ void Level::RenderUI(Renderer& renderer)
 				}
 				if (ImGui::TreeNodeEx("Vis Tree Settings", ImGuiTreeNodeFlags_DefaultOpen))
 				{
-					if (ImGui::InputFloat("Near Clip Distance", &VisTreeSettings::nearClipDistance)) { VisTreeSettings::nearClipDistance = std::max(VisTreeSettings::nearClipDistance, -1.0f); }
-					ImGui::SetItemTooltip("Minimum drawing distance. Higher values decrease performance and speed up the vis tree generation.");
-					if (ImGui::InputFloat("Far Clip Distance", &VisTreeSettings::farClipDistance)) { VisTreeSettings::farClipDistance = std::max(VisTreeSettings::farClipDistance, 0.0f); }
+					if (ImGui::InputFloat("Max visibility distance", &VisTreeSettings::maxVisibilityDist)) { VisTreeSettings::maxVisibilityDist = std::max(VisTreeSettings::maxVisibilityDist, 0.0f); }
 					ImGui::SetItemTooltip("Maximum drawing distance. Lower values improve performance and speed up the vis tree generation.");
-					ImGui::Checkbox("Self target Near Clip Distance", &VisTreeSettings::selfTargetNearClip);
-					ImGui::SetItemTooltip("Spread visibility depending on the distance to ray emmitor instead of ray target");
-					ImGui::Checkbox("Assume Commutative Rays", &VisTreeSettings::commutativeRays);
-					ImGui::SetItemTooltip("Speeds up VisTree generation by a factor of 2x to 3x with minimal loss of precision.");
+					ImGui::Checkbox("Commutative Rays", &VisTreeSettings::commutativeRays);
+					ImGui::SetItemTooltip("Make the visibility symmetrical");
 					ImGui::Checkbox("Center-Only Samples", &VisTreeSettings::centerOnlySamples);
-					ImGui::SetItemTooltip("Only casts rays from each quad center (skips corner samples). Much faster, but may miss narrow visibility paths.");
+					ImGui::SetItemTooltip("Only casts rays from each quad center (skips corner samples). 5x faster, but may miss narrow visibility paths.");
+					if (ImGui::InputFloat("Ray Target Radius", &VisTreeSettings::rayTargetRadius)) { VisTreeSettings::rayTargetRadius = std::max(VisTreeSettings::rayTargetRadius, -1.0f); }
+					ImGui::SetItemTooltip("All the leaves within this radius from the target will be visible from source");
+					if (ImGui::InputFloat("Ray Source Radius", &VisTreeSettings::raySourceRadius)) { VisTreeSettings::raySourceRadius = std::max(VisTreeSettings::raySourceRadius, -1.0f); }
+					ImGui::SetItemTooltip("All the leaves within this radius from the source will see the target");
 					ImGui::TreePop();
 				}
 				ImGui::TreePop();

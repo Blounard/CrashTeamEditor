@@ -260,7 +260,9 @@ BitMatrix GenerateVisTree(const std::vector<Quadblock>& quadblocks, const BSP* r
 {
 	auto start_time = std::chrono::high_resolution_clock::now();
 
-	const float maxDistanceSquared = VisTreeSettings::farClipDistance * VisTreeSettings::farClipDistance;
+	const float maxDistanceSquared = VisTreeSettings::maxVisibilityDist * VisTreeSettings::maxVisibilityDist;
+	const float sourceRadiusSquared = VisTreeSettings::raySourceRadius > 0 ? VisTreeSettings::raySourceRadius * VisTreeSettings::raySourceRadius : -1;
+	const float targetRadiusSquared = VisTreeSettings::rayTargetRadius > 0 ? VisTreeSettings::rayTargetRadius * VisTreeSettings::rayTargetRadius : -1;
 	std::vector<const BSP*> leaves = root->GetLeaves();
 	BitMatrix vizMatrix = BitMatrix(leaves.size(), leaves.size());
 	const int leafCount = static_cast<int>(leaves.size());
@@ -293,13 +295,13 @@ BitMatrix GenerateVisTree(const std::vector<Quadblock>& quadblocks, const BSP* r
 		{
 			const size_t leafB = static_cast<size_t>(leafBInt);
 
-			bool foundLeafABHit = (leafA == leafB);
 			const std::vector<Vec3>& sampleA = sourceSamples[leafA];
 			const std::vector<Vec3>& sampleB = targetSamples[leafB];
+			bool foundLeafABHit = (leafA == leafB);
+			if (sampleA.empty()) { continue; } // Happen when the source leaf only has non camera search quads. Avoid setting a visibility to it.
 
 			float distBboxsquared = GetLeafDistanceSquared(*leaves[leafA], *leaves[leafB]);
-			// If minDistance is positive, and bigger than distBbox
-			if ((VisTreeSettings::nearClipDistance > -EPSILON) && (VisTreeSettings::nearClipDistance * VisTreeSettings::nearClipDistance >= distBboxsquared))
+			if (sourceRadiusSquared > distBboxsquared || targetRadiusSquared > distBboxsquared)
 			{
 				foundLeafABHit = true;
 			}
@@ -376,16 +378,21 @@ BitMatrix GenerateVisTree(const std::vector<Quadblock>& quadblocks, const BSP* r
 			{
 				visibilityRows[leafA][leafB] = 1;
 				if (VisTreeSettings::commutativeRays) { visibilityRows[leafB][leafA] = 1; }
-				if (!VisTreeSettings::selfTargetNearClip)
+
+				for (size_t leafA2 = 0; leafA2 < leafCount; leafA2++)
 				{
-					for (size_t leafC = 0; leafC < leafCount; leafC++)
+					if (GetLeafDistanceSquared(*leaves[leafA], *leaves[leafA2]) < sourceRadiusSquared && !sourceSamples[leafA2].empty())
 					{
-						// If minDistance is positive, and bigger than distBbox
-						if ((VisTreeSettings::nearClipDistance > -EPSILON) && (VisTreeSettings::nearClipDistance * VisTreeSettings::nearClipDistance >= GetLeafDistanceSquared(*leaves[leafA], *leaves[leafC])))
-						{
-							visibilityRows[leafA][leafC] = 1;
-							if (VisTreeSettings::commutativeRays) { visibilityRows[leafC][leafA] = 1; }
-						}
+						visibilityRows[leafA2][leafB] = 1;
+						if (VisTreeSettings::commutativeRays) { visibilityRows[leafB][leafA2] = 1; }
+					}
+				}
+				for (size_t leafB2 = 0; leafB2 < leafCount; leafB2++)
+				{
+					if (GetLeafDistanceSquared(*leaves[leafB], *leaves[leafB2]) < targetRadiusSquared)
+					{
+						visibilityRows[leafA][leafB2] = 1;
+						if (VisTreeSettings::commutativeRays) { visibilityRows[leafB2][leafA] = 1; }
 					}
 				}
 			}
