@@ -1191,6 +1191,8 @@ void Level::RenderUI(Renderer& renderer)
 						m_weather.colorBottom = Color(static_cast<uint8_t>(255), 255, 255);
 						m_weather.fillMode = 0xE1000A60;
 						m_weather.OTindex = 0x1;
+						m_weather.vanishRate = 9;
+						m_weather.intensity = 30;
 					}
 					else if (weatherPreset == WeatherPreset::SNOW)
 					{
@@ -1199,6 +1201,8 @@ void Level::RenderUI(Renderer& renderer)
 						m_weather.colorBottom = Color(static_cast<uint8_t>(255), 255, 255);
 						m_weather.fillMode = 0xE1000A20;
 						m_weather.OTindex = 0x1;
+						m_weather.vanishRate = 1;
+						m_weather.intensity = 45;
 					}
 				}
 
@@ -1218,10 +1222,48 @@ void Level::RenderUI(Renderer& renderer)
 				}
 				ImGui::InputScalar("Fill Mode (Hex)", ImGuiDataType_U32, &m_weather.fillMode, NULL, NULL, "%08X", ImGuiInputTextFlags_CharsHexadecimal);
 				ImGui::SetItemTooltip("PS1 primCode");
-				if (ImGui::InputInt("OTindex", &m_weather.OTindex)) { m_weather.OTindex = Clamp(m_weather.OTindex, 0, 0x3FF); }
+				if (ImGui::InputInt("OTindex", &m_weather.OTindex)) { m_weather.OTindex = Clamp(m_weather.OTindex, 0, static_cast<int>(OT_SIZE - 1)); }
 				ImGui::SetItemTooltip("Z buffer packet");
-
 				ImGui::EndDisabled();
+
+				if (ImGui::TreeNode("Local Settings##weather"))
+				{
+					if (ImGui::InputInt("Weather Intensity##weatherlev", &m_weather.intensity)) { m_weather.intensity = Clamp(m_weather.intensity, 0, 255); }
+					if (ImGui::InputInt("Weather VanishRate##weatherlev", &m_weather.vanishRate)) { m_weather.vanishRate = Clamp(m_weather.vanishRate, 0, 255); }
+					static ButtonUI assignWeatherButton = ButtonUI();
+					static std::string assignWeatherButtonMessage;
+					if (assignWeatherButton.Show("Assign to Quadblocks##weatherlev", assignWeatherButtonMessage, false))
+					{
+						const Vec3 upVec{ 0.0f, 1.0f, 0.0f };
+						Vec3 dummyNormal;
+						std::vector<size_t> visibleQuadIds;
+						for (size_t i = 0; i < m_quadblocks.size(); i++)
+						{
+							if (!(m_quadblocks[i].GetFlags() & QuadFlags::INVISIBLE_TRIGGER))
+								visibleQuadIds.push_back(i);
+						}
+						for (Quadblock& quad : m_quadblocks)
+						{
+							if (quad.GetFlags() & QuadFlags::GROUND)
+							{
+								quad.SetWeatherVanishRate(m_weather.vanishRate);
+								quad.SetWeatherIntensity(m_weather.intensity);
+								for (size_t i : visibleQuadIds)
+								{
+									float dist = 0.0f;
+									if (m_quadblocks[i].IntersectRay(quad.GetCenter(), upVec, dist, dummyNormal))
+									{
+										if (dist > 5.0f)
+											quad.SetWeatherIntensity(0);
+									}
+								}
+							}
+						}
+						assignWeatherButtonMessage = "Correctly assigned weather to quadblocks";
+					}
+					ImGui::SetItemTooltip("Set the Vanish Rate and Intensity of the weather to all ground quads, depending on if they are covered by visible ceiling or not.");
+					ImGui::TreePop();
+				}
 				ImGui::TreePop();
 			}
 

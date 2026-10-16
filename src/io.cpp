@@ -102,7 +102,9 @@ void to_json(nlohmann::json& json, const Weather& weather)
 		{"colorTop", weather.colorTop},
 		{"colorBottom", weather.colorBottom},
 		{"fillMode", weather.fillMode},
-		{"OTindex", weather.OTindex}
+		{"OTindex", weather.OTindex},
+		{"intensity", weather.intensity},
+		{"vanishRate", weather.vanishRate}
 	};
 }
 
@@ -113,6 +115,8 @@ void from_json(const nlohmann::json& json, Weather& weather)
 	if (json.contains("colorBottom")) { weather.colorBottom = json["colorBottom"]; }
 	if (json.contains("fillMode")) { weather.fillMode = json["fillMode"]; }
 	if (json.contains("OTindex")) { weather.OTindex = json["OTindex"]; }
+	if (json.contains("intensity")) { weather.intensity = json["intensity"]; }
+	if (json.contains("vanishRate")) { weather.vanishRate = json["vanishRate"]; }
 }
 
 void to_json(nlohmann::json& json, const Minimap& minimap)

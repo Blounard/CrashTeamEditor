@@ -783,6 +783,8 @@ static inline Weather ConvertWeather(const PSX::Weather& weather)
 	out.colorBottom = ConvertColor(weather.colorBottom);
 	out.fillMode = weather.fillMode;
 	out.OTindex = static_cast<int>(weather.OTindex);
+	out.vanishRate = 1;
+	out.intensity = 50;
 	return out;
 }
 

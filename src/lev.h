@@ -43,6 +43,8 @@ struct Weather
 	Color colorBottom; 
 	uint32_t fillMode; 
 	int OTindex; 
+	int vanishRate;
+	int intensity;
 };
 enum class WeatherPreset { CUSTOM, RAIN, SNOW };
 
