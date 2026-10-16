@@ -404,6 +404,46 @@ BitMatrix GenerateVisTree(const std::vector<Quadblock>& quadblocks, const BSP* r
 		vizMatrix.SetRow(visibilityRows[leafA], leafA);
 	}
 
+	// Extra Step : So far, a leaf with no Camera Search Flag is blind. However, a quad with no Camera Search Flag can be used for PVS
+	// if no quads with Camera Search are found nearby (the game default to driver->underDriver->pvs). This is rare but can happen, like when jumping off a cliff, over some OOB
+	// We give those leaves the visibility of the closest non blind leaf (and stays blind if none)
+	std::vector<bool> blindLeaves;
+	for (size_t leafA = 0; leafA < leaves.size(); leafA++)
+	{
+		bool blind = true;
+		for (size_t leafB = 0; leafB < leaves.size(); leafB++)
+		{
+			if (vizMatrix.Get(leafA, leafB))
+				blind = false;
+		}
+		blindLeaves.push_back(blind);
+	}
+	for (size_t leafA = 0; leafA < leaves.size(); leafA++)
+	{
+		if (blindLeaves[leafA])
+		{
+			constexpr size_t INVALID = std::numeric_limits<size_t>::max();
+			float closestDist = std::numeric_limits<float>::max();
+			size_t closestValid = INVALID;
+			for (size_t leafB = 0; leafB < leaves.size(); leafB++)
+			{
+				float otherDist = leaves[leafA]->GetBoundingBox().Distance(leaves[leafB]->GetBoundingBox());
+				if (!blindLeaves[leafB] && otherDist < closestDist)
+				{
+					closestDist = otherDist;
+					closestValid = leafB;
+				}
+			}
+			if (closestValid != INVALID)
+			{
+				for (size_t leafB = 0; leafB < leaves.size(); leafB++)
+				{
+					vizMatrix.Set(vizMatrix.Get(closestValid, leafB), leafA, leafB);
+				}
+			}
+		}
+	}
+
 	int count = 0;
 	for (size_t leafA = 0; leafA < leaves.size(); leafA++)
 	{

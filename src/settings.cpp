@@ -56,11 +56,11 @@ int BSPTreeSettings::maxQuadPerLeaf = 32;
 float BSPTreeSettings::maxAxisDistance = 64.0f;
 bool BSPTreeSettings::separateMaterial = false;
 
-bool VisTreeSettings::centerOnlySamples = true;
+bool VisTreeSettings::centerOnlySamples = false;
 bool VisTreeSettings::commutativeRays = false;
 float VisTreeSettings::maxVisibilityDist = 1000.0f;
-float VisTreeSettings::raySourceRadius = 20.0f;
-float VisTreeSettings::rayTargetRadius = 20.0f;
+float VisTreeSettings::raySourceRadius = 1.0;
+float VisTreeSettings::rayTargetRadius = -1.0f;
 
 bool BotPathSettings::useManualPath = false;
 bool BotPathSettings::normalizeNodeDist = true;
