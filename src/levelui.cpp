@@ -449,15 +449,27 @@ bool Instance::RenderUI(bool& shouldDelete, bool& shouldDuplicate, int index, co
 				{
 					m_hitbox.enabled = true;
 					m_hitbox.preset = InstanceHitbox::PICKUP;
-					m_hitbox.yOffset = 0.0f;
+					m_hitbox.halfExtent = 1.0f;
+					m_hitbox.yOffset = 0.984f;
 				}
 				else if (m_modelID == ModelId::EXPLOSIVE_CRATE || m_modelID == ModelId::FRUIT_CRATE ||
 				         m_modelID == ModelId::RANDOM_CRATE || m_modelID == ModelId::TIME_CRATE_1 ||
-				         m_modelID == ModelId::TIME_CRATE_2 || m_modelID == ModelId::TIME_CRATE_3)
+				         m_modelID == ModelId::TIME_CRATE_2 || m_modelID == ModelId::TIME_CRATE_3 ||
+						 m_modelID == ModelId::STATIC_TIME_CRATE_01 || m_modelID == ModelId::STATIC_TIME_CRATE_02 ||
+						 m_modelID == ModelId::STATIC_TIME_CRATE_03)
 				{
 					m_hitbox.enabled = true;
 					m_hitbox.preset = InstanceHitbox::PICKUP;
-					m_hitbox.yOffset = 0.71875f;
+					m_hitbox.halfExtent = 1.188f;
+					m_hitbox.yOffset = 0.75f;
+				}
+				else if (m_modelID == ModelId::STATIC_C || m_modelID == ModelId::STATIC_T ||
+					m_modelID == ModelId::STATIC_R)
+				{
+					m_hitbox.enabled = true;
+					m_hitbox.preset = InstanceHitbox::PICKUP;
+					m_hitbox.halfExtent = 1.281f;
+					m_hitbox.yOffset = 0.984f;
 				}
 			}
 		}
@@ -549,9 +561,9 @@ bool Instance::RenderUI(bool& shouldDelete, bool& shouldDuplicate, int index, co
 			{
 				switch (m_hitbox.preset)
 				{
-				case InstanceHitbox::PICKUP: m_hitbox.flags = 0x000004C0; m_hitbox.halfExtent = 1.1875f; m_hitbox.yOffset = 0.71875f; break;
-				case InstanceHitbox::SOLID_WALL: m_hitbox.flags = 0x026500A0; m_hitbox.halfExtent = 1.1875f; break;
-				case InstanceHitbox::STATIC_DECORATION: m_hitbox.flags = 0x000000C0; m_hitbox.halfExtent = 1.1875f; break;
+				case InstanceHitbox::PICKUP: m_hitbox.flags = 0x000004C0; break;
+				case InstanceHitbox::SOLID_WALL: m_hitbox.flags = 0x026500A0; break;
+				case InstanceHitbox::STATIC_DECORATION: m_hitbox.flags = 0x000000C0; break;
 				}
 			}
 			ImGui::SetItemTooltip("Pickup: trigger-only, vanilla crate radius.\nSolid Wall: blocks the kart.\nStatic Decoration: small solid collider.\nCustom: edit the raw flags yourself.");
