@@ -361,6 +361,7 @@ void init_crashteameditor(py::module_& m)
 		.def("set_tex_path", &Quadblock::SetTexPath, py::arg("face"), py::arg("path"))
 		.def("get_material", &Quadblock::GetMaterial, py::arg("face"))
 		.def("set_material", &Quadblock::SetMaterial, py::arg("face"), py::arg("materialName")) 
+		.def_property("double_sided", &Quadblock::GetDrawDoubleSided, &Quadblock::SetDrawDoubleSided)
 		.def_property("weather_intensity", &Quadblock::GetWeatherIntensity, &Quadblock::SetWeatherIntensity)
 		.def_property("weather_vanish_rate", &Quadblock::GetWeatherVanishRate, &Quadblock::SetWeatherVanishRate)
 		.def_property_readonly("bounding_box", &Quadblock::GetBoundingBox, py::return_value_policy::copy)
@@ -386,7 +387,6 @@ void init_crashteameditor(py::module_& m)
 			}
 			return qb.ToGeometry(filterTriangles, uvsPtr, texPtrs);
 		}, py::arg("filter_triangles") = false, py::arg("override_uvs") = py::none(), py::arg("override_texture_path") = py::none())
-		.def("set_double_sided", &Quadblock::SetDrawDoubleSided)
 		.def("set_speed_impact", &Quadblock::SetSpeedImpact)
 		.def("translate", &Quadblock::Translate, py::arg("ratio"), py::arg("direction"))
 		.def("distance_closest_vertex", [](const Quadblock& qb, const Vec3& point) {
