@@ -425,6 +425,71 @@ namespace // Load GLTF
 		return out;
 	}
 
+	constexpr const char* DEFAULT_MATERIAL_NAME = "default"; // faces with no glTF material at all
+
+	std::string ResolveGltfMaterial(const tinygltf::Model& model, int materialIdx,
+		const std::filesystem::path& gltfDir,
+		std::unordered_map<std::string, Texture>& materialToTexture,
+		std::unordered_map<int, std::string>& resolved)
+	{
+		// Reserve "default" first, so MakeUniqueMaterialName can never hand it to a real material.
+		materialToTexture.try_emplace(DEFAULT_MATERIAL_NAME);
+
+		if (materialIdx < 0 || materialIdx >= static_cast<int>(model.materials.size()))
+			return DEFAULT_MATERIAL_NAME;
+
+		if (auto it = resolved.find(materialIdx); it != resolved.end())
+			return it->second;
+
+		const tinygltf::Material& mat = model.materials[materialIdx];
+
+		// Decoded image filename, or empty if this material has no usable image reference.
+		std::string file;
+		int texIdx = mat.pbrMetallicRoughness.baseColorTexture.index;
+		if (texIdx >= 0 && texIdx < static_cast<int>(model.textures.size()))
+		{
+			int imgIdx = model.textures[texIdx].source;
+			if (imgIdx >= 0 && imgIdx < static_cast<int>(model.images.size()) && !model.images[imgIdx].uri.empty())
+			{
+				const std::string& uri = model.images[imgIdx].uri;
+				if (!tinygltf::URIDecode(uri, &file, nullptr)) { file = uri; }
+			}
+		}
+
+		std::string baseName = mat.name;
+		if (baseName.empty())
+		{
+			printf("WARNING: glTF material #%d has an empty name, generating one\n", materialIdx);
+			baseName = !file.empty() ? std::filesystem::path(file).stem().string()
+				: "material_" + std::to_string(materialIdx);
+		}
+
+		std::string name;
+		if (file.empty() && baseName == DEFAULT_MATERIAL_NAME)
+		{
+			// Our own exporter writes untextured faces as a material called "default".
+			// Map it back to the shared entry so the name is stable across round trips.
+			name = DEFAULT_MATERIAL_NAME;
+		}
+		else
+		{
+			name = MakeUniqueMaterialName(baseName, materialToTexture);
+			if (file.empty())
+			{
+				materialToTexture.emplace(name, Texture()); // no image reference: empty texture
+			}
+			else
+			{
+				// The path constructor detects a bad path, a bad PNG, or oversize and yields an empty texture.
+				materialToTexture.emplace(name, Texture(gltfDir / file));
+				if (materialToTexture.at(name).IsEmpty())
+					printf("WARNING: material '%s' -> texture '%s' could not be loaded, faces are untextured\n",
+						name.c_str(), (gltfDir / file).string().c_str());
+			}
+		}
+		resolved[materialIdx] = name;
+		return name;
+	}
 
 	bool LoadGLTFHeaderData(const std::filesystem::path& gltfPath,
 		std::unordered_map<std::string, Texture>& materialToTexture,
@@ -466,6 +531,7 @@ namespace // Load GLTF
 		std::vector<PrimData> prims;
 		size_t globalNumTargets = SIZE_MAX;
 
+		std::unordered_map<int, std::string> resolvedMaterials; // a material shared by several primitives registers once
 		for (const tinygltf::Primitive& prim : mesh.primitives)
 		{
 			if (prim.mode != TINYGLTF_MODE_TRIANGLES)
@@ -503,36 +569,9 @@ namespace // Load GLTF
 				pd.colors.push_back(vi < rawColors.size() ? rawColors[vi] : Vec3(0.5f, 0.5f, 0.5f));
 			}
 
-			if (prim.material >= 0 && prim.material < (int)model.materials.size())
-			{
-				const tinygltf::Material& mat = model.materials[prim.material];
-				pd.doubleSided = mat.doubleSided;
-				int texIdx = mat.pbrMetallicRoughness.baseColorTexture.index;
-				if (texIdx >= 0 && texIdx < (int)model.textures.size())
-				{
-					int imgIdx = model.textures[texIdx].source;
-					if (imgIdx >= 0 && imgIdx < (int)model.images.size() && !model.images[imgIdx].uri.empty())
-					{
-						std::string filename;
-						if (!tinygltf::URIDecode(model.images[imgIdx].uri, &filename, nullptr))
-						{
-							filename = model.images[imgIdx].uri;
-						}
-						std::filesystem::path pngPath = gltfDir / filename;
-						std::string baseName = !mat.name.empty() ? mat.name : std::filesystem::path(filename).stem().string();
-						std::string globalName = MakeUniqueMaterialName(baseName, materialToTexture);
-						if (!std::filesystem::exists(pngPath))
-						{
-							printf("WARNING: texture file not found: %s\n", pngPath.string().c_str());
-						}
-						else
-						{
-							materialToTexture.emplace(globalName, Texture(pngPath));
-							pd.materialName = globalName;
-						}
-					}
-				}
-			}
+			pd.materialName = ResolveGltfMaterial(model, prim.material, gltfDir, materialToTexture, resolvedMaterials);
+			if (prim.material >= 0 && prim.material < static_cast<int>(model.materials.size()))
+				pd.doubleSided = model.materials[prim.material].doubleSided;
 
 			size_t numTargets = prim.targets.size();
 			if (globalNumTargets == SIZE_MAX) { globalNumTargets = numTargets; }

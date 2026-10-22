@@ -197,7 +197,7 @@ enum class ModelId : int16_t
 	STATIC_C = 0x93,
 	STATIC_T = 0x94,
 	STATIC_R = 0x95,
-	STATIC_CRASHINTRO = 0x96,
+	STATIC_CRASHINTRO = 0x96, // crash with uncompressed model (compressed not tested) Maybe custom character ?
 	STATIC_COCOINTRO = 0x97,
 	STATIC_CORTEXINTRO = 0x98,
 	STATIC_TINYINTRO = 0x99,
@@ -253,7 +253,7 @@ enum class ModelId : int16_t
 	NDI_BOX_LIDD = 0xCB,
 	STATIC_INTRO_FLASH = 0xCC,
 	STATIC_INTRODOORS = 0xCD,
-	STATIC_CRASHSELECT = 0xCE,
+	STATIC_CRASHSELECT = 0xCE, // crash with uncompressed model (compressed not tested) Maybe custom character ?
 	STATIC_CORTEXSELECT = 0xCF,
 	STATIC_TINYSELECT = 0xD0,
 	STATIC_COCOSELECT = 0xD1,
