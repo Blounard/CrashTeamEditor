@@ -1898,79 +1898,70 @@ bool Level::LoadLEV(const std::filesystem::path& levFile)
 		file.seekg(currentPosQuad);
 	}
 
-
-	std::set<uint32_t> parsedModelOffsets;
-	// 2nd pass : Find TextureLayouts from Instances, fill Layout Keys
-	if (header.offInstances != 0)
+	std::vector<uint32_t> modelOffsetList;
+	if (header.offModels != 0)
 	{
-		file.seekg(offLev + std::streampos(header.offInstances));
-		for (uint32_t i = 0; i < header.numInstances; i++)
+		for (uint32_t i = 0; i < header.numModels; i++)
 		{
-			PSX::InstDef inst{};
-			Read(file, inst);
-			if (inst.offModel != 0)
-			{
-				std::streampos currentPosInst = file.tellg();
-				file.seekg(offLev + std::streampos(inst.offModel));
-				PSX::Model model{};
-				Read(file, model);
-				if (parsedModelOffsets.contains(inst.offModel))
-				{
-					file.seekg(currentPosInst);
-					continue;
-				}
-				else
-				{
-					parsedModelOffsets.insert(inst.offModel);
-				}
-				if (model.offHeaders != 0 && model.numHeaders > 0)
-				{
-					for (uint32_t j = 0; j < model.numHeaders; j++)
-					{
-						file.seekg(offLev + std::streampos(model.offHeaders + j * sizeof(PSX::ModelHeader)));
-						PSX::ModelHeader modelHeader{};
-						Read(file, modelHeader);
-						if (modelHeader.offCommandList != 0 && modelHeader.offTexLayout != 0)
-						{
-							// --- Pass 1: scan command list to find how many texture layouts are actually used ---
-							file.seekg(offLev + std::streampos(modelHeader.offCommandList));
-							uint32_t colorCount = 0;
-							Read(file, colorCount);
-							uint32_t maxTexCoordIndex = 0;
-							while (true)
-							{
-								PSX::InstDrawCommand cmd{};
-								Read(file, cmd);
-								if (cmd.command == 0xFFFFFFFF) break;
-								if (cmd.texCoordIndex > maxTexCoordIndex)
-									maxTexCoordIndex = cmd.texCoordIndex;
-							}
-							// --- Pass 2: read each TextureLayout via the pointer array ---
-							for (uint32_t ti = 0; ti < maxTexCoordIndex; ti++)
-							{
-								file.seekg(offLev + std::streampos(modelHeader.offTexLayout + ti * sizeof(uint32_t)));
-								uint32_t offLayout = 0;
-								Read(file, offLayout);
-								if (offLayout == 0) continue;
+			file.seekg(offLev + std::streampos(header.offModels + i * sizeof(uint32_t)));
+			uint32_t modelOffset = 0;
+			Read(file, modelOffset);
+			if (modelOffset == 0) { continue; }
+			modelOffsetList.push_back(modelOffset);
+		}
+	}
 
-								file.seekg(offLev + std::streampos(offLayout));
-								PSX::TextureLayout layout{};
-								Read(file, layout);
-								//
-								LayoutKey key(layout);
-								if (!m_materialCache.contains(key))
-								{
-									std::string newMatName = "tex_model_" + std::to_string(texCounter++);
-									m_materialCache[key] = newMatName;
-								}
-								RawUV rawUV(layout);
-								m_textureToPixelBounds[key].Update(rawUV);
-							}
+	// 2nd pass : Find TextureLayouts from Instances, fill Layout Keys
+	for (uint32_t modelOffset : modelOffsetList)
+	{
+		file.seekg(offLev + std::streampos(modelOffset));
+		PSX::Model model{};
+		Read(file, model);
+		if (model.offHeaders != 0 && model.numHeaders > 0)
+		{
+			for (uint32_t j = 0; j < model.numHeaders; j++)
+			{
+				file.seekg(offLev + std::streampos(model.offHeaders + j * sizeof(PSX::ModelHeader)));
+				PSX::ModelHeader modelHeader{};
+				Read(file, modelHeader);
+				if (modelHeader.offCommandList != 0 && modelHeader.offTexLayout != 0)
+				{
+					// --- Pass 1: scan command list to find how many texture layouts are actually used ---
+					file.seekg(offLev + std::streampos(modelHeader.offCommandList));
+					uint32_t colorCount = 0;
+					Read(file, colorCount);
+					uint32_t maxTexCoordIndex = 0;
+					while (true)
+					{
+						PSX::InstDrawCommand cmd{};
+						Read(file, cmd);
+						if (cmd.command == 0xFFFFFFFF) break;
+						if (cmd.texCoordIndex > maxTexCoordIndex)
+							maxTexCoordIndex = cmd.texCoordIndex;
+					}
+					// --- Pass 2: read each TextureLayout via the pointer array ---
+					for (uint32_t ti = 0; ti < maxTexCoordIndex; ti++)
+					{
+						file.seekg(offLev + std::streampos(modelHeader.offTexLayout + ti * sizeof(uint32_t)));
+						uint32_t offLayout = 0;
+						Read(file, offLayout);
+						if (offLayout == 0) continue;
+
+						file.seekg(offLev + std::streampos(offLayout));
+						PSX::TextureLayout layout{};
+						Read(file, layout);
+						//
+						LayoutKey key(layout);
+						if (!m_materialCache.contains(key))
+						{
+							std::string newMatName = "tex_model_" + std::to_string(texCounter++);
+							m_materialCache[key] = newMatName;
 						}
+						RawUV rawUV(layout);
+						m_textureToPixelBounds[key].Update(rawUV);
 					}
 				}
-				file.seekg(currentPosInst);
-			}
+			}	
 		}
 	}
 
@@ -1985,264 +1976,257 @@ bool Level::LoadLEV(const std::filesystem::path& levFile)
 	
 	// 4.1th pass : Create Models/Header with UVs and textures Assign QuadUVs to Models/Headers
 	std::unordered_map<uint32_t, size_t> offsetToModelKey;
-	if (header.offInstances != 0)
+	for (uint32_t modelOffset : modelOffsetList)
 	{
-		for (uint32_t i = 0; i < header.numInstances; i++)
-		{
-			file.seekg(offLev + std::streampos(header.offInstances + i * sizeof(PSX::InstDef)));
-			PSX::InstDef inst{};
-			Read(file, inst);
-			if (inst.offModel != 0)
-			{
-				file.seekg(offLev + std::streampos(inst.offModel));
-				PSX::Model model{};
-				Read(file, model);
-				std::string modelName(model.name, strnlen(model.name, sizeof(model.name)));
-				if (offsetToModelKey.contains(inst.offModel))
-					continue;
-					
-				size_t modelKey = GenerateUniqueModelKey();
-				offsetToModelKey[inst.offModel] = modelKey;
-				m_instanceModels[modelKey] = InstanceModel(model);
-				if (model.offHeaders != 0 && model.numHeaders > 0)
-				{
-					for (uint32_t j = 0; j < model.numHeaders; j++)
-					{
-						file.seekg(offLev + std::streampos(model.offHeaders + j * sizeof(PSX::ModelHeader)));
-						PSX::ModelHeader modelHeader{};
-						Read(file, modelHeader);
-						bool isAnimated = modelHeader.offAnimations != 0;
+		file.seekg(offLev + std::streampos(modelOffset));
+		PSX::Model model{};
+		Read(file, model);
+		std::string modelName(model.name, strnlen(model.name, sizeof(model.name)));
+		if (offsetToModelKey.contains(modelOffset))
+			continue;
 
-						if ((modelHeader.numAnimations != 0) != isAnimated ||
-							modelHeader.offAnimtex != 0 ||							// still unsupported
-							modelHeader.offCommandList == 0 ||
-							modelHeader.offColors == 0 ||
-							(!isAnimated && modelHeader.offFrameData == 0) ||
-							(!isAnimated && modelHeader.offStaticDeltaArray != 0) ||// compressed static: still unsupported
-							(isAnimated && modelHeader.offFrameData != 0))			// ambiguous per RenderBucket_GetFrame
+		size_t modelKey = GenerateUniqueModelKey();
+		offsetToModelKey[modelOffset] = modelKey;
+		m_instanceModels[modelKey] = InstanceModel(model);
+		if (model.offHeaders != 0 && model.numHeaders > 0)
+		{
+			for (uint32_t j = 0; j < model.numHeaders; j++)
+			{
+				file.seekg(offLev + std::streampos(model.offHeaders + j * sizeof(PSX::ModelHeader)));
+				PSX::ModelHeader modelHeader{};
+				Read(file, modelHeader);
+				bool isAnimated = modelHeader.offAnimations != 0;
+
+				if ((modelHeader.numAnimations != 0) != isAnimated ||
+					modelHeader.offAnimtex != 0 ||							// still unsupported
+					modelHeader.offCommandList == 0 ||
+					modelHeader.offColors == 0 ||
+					(!isAnimated && modelHeader.offFrameData == 0) ||
+					(!isAnimated && modelHeader.offStaticDeltaArray != 0) ||// compressed static: still unsupported
+					(isAnimated && modelHeader.offFrameData != 0))			// ambiguous per RenderBucket_GetFrame
+				{
+					printf("Couldn't import model %s, offAnim 0x%x, numAnim %d, offCommand 0x%x, offAnimTex 0x%x, offColors 0x%x, offSDT 0x%x, offFrameData 0x%x\n",
+						modelName.c_str(), modelHeader.offAnimations, modelHeader.numAnimations, modelHeader.offCommandList, modelHeader.offAnimtex, modelHeader.offColors, modelHeader.offStaticDeltaArray, modelHeader.offFrameData);
+					m_instanceModels[modelKey].SetValid(false);
+					continue;
+				}
+
+				Vec3 modelScale = ConvertPSXVec3(modelHeader.scale, FP_ONE_MODEL_SCALE);
+
+				// Step 1 : Decode all commands
+				file.seekg(offLev + std::streampos(modelHeader.offCommandList));
+				uint32_t colorCount = 0;
+				Read(file, colorCount);
+				std::vector<PSX::InstDrawCommand> commandList;
+				while (true)
+				{
+					PSX::InstDrawCommand cmd{};
+					Read(file, cmd);
+					if (cmd.command == 0xFFFFFFFF)
+						break;
+					else
+						commandList.push_back(cmd);
+				}
+				int numVerts = 0;
+				for (PSX::InstDrawCommand& command : commandList)
+				{
+					if ((command.command & 0xFFFF0000) == 0) continue; // color-only, doesn't push
+					if (!command.readNextVertFromStackIndexFlag) numVerts++;
+				}
+
+				// Step 2: locate the source of the base / rest vertex data.
+				PSX::ModelFrame baseFrame{};
+				size_t baseFrameFileOffset = 0;
+				std::vector<PSX::ModelAnim> animHeaders;
+				std::vector<uint32_t> animOffsets;
+
+				if (!isAnimated)
+				{
+					baseFrameFileOffset = modelHeader.offFrameData;
+					file.seekg(offLev + std::streampos(baseFrameFileOffset));
+					Read(file, baseFrame);
+				}
+				else
+				{
+					if (modelHeader.numAnimations == 0) { m_instanceModels[modelKey].SetValid(false); continue; }
+					animOffsets.resize(modelHeader.numAnimations);
+					animHeaders.resize(modelHeader.numAnimations);
+					bool valid = true;
+					for (uint32_t a = 0; a < modelHeader.numAnimations; a++)
+					{
+						file.seekg(offLev + std::streampos(modelHeader.offAnimations + a * sizeof(uint32_t)));
+						Read(file, animOffsets[a]);
+						if (animOffsets[a] == 0) { valid = false; break; }
+						file.seekg(offLev + std::streampos(animOffsets[a]));
+						Read(file, animHeaders[a]);
+					}
+					if (!valid || animHeaders[0].offDeltaArray != 0)
+					{
+						m_instanceModels[modelKey].SetValid(false);
+						continue;
+					}
+					baseFrameFileOffset = animOffsets[0] + sizeof(PSX::ModelAnim);
+					file.seekg(offLev + std::streampos(baseFrameFileOffset));
+					Read(file, baseFrame);
+				}
+
+
+				// Decodes one frame's raw per-vertex positions from its own file offset.
+				auto DecodeFrameVertices = [&](size_t frameFileOffset, const PSX::ModelFrame& frame) -> std::vector<Vec3>
+					{
+						Vec3 origin = ConvertPSXVec3(frame.pos, FP_ONE_MODEL_ORIGIN);
+						std::vector<Vec3> raw(numVerts);
+						for (int vi = 0; vi < numVerts; vi++)
 						{
-							printf("Couldn't import model %s, offAnim 0x%x, numAnim %d, offCommand 0x%x, offAnimTex 0x%x, offColors 0x%x, offSDT 0x%x, offFrameData 0x%x\n",
-								modelName.c_str(), modelHeader.offAnimations, modelHeader.numAnimations, modelHeader.offCommandList, modelHeader.offAnimtex, modelHeader.offColors, modelHeader.offStaticDeltaArray, modelHeader.offFrameData);
-							m_instanceModels[modelKey].SetValid(false);
+							file.seekg(offLev + std::streampos(frameFileOffset + frame.vertexOffset + vi * sizeof(PSX::Vec3b)));
+							PSX::Vec3b vert;
+							Read(file, vert);
+							raw[vi] = (ConvertPSXVec3b(vert, 255) + origin) * modelScale;
+						}
+						return raw;
+					};
+
+
+				// Decode Vertices from base				
+				std::vector<Point> headerVertices;
+				for (Vec3 pos : DecodeFrameVertices(baseFrameFileOffset, baseFrame))
+				{
+					Point p{}; p.pos = pos;
+					headerVertices.push_back(p);
+				}
+
+				// Decode topology
+				std::vector<Point> stack(256);
+				std::vector<int> stackVertexIndex(256, -1);
+				int vertexIndex = 0;
+				int stripLength = 0;
+				Point temp[4] = {};
+				int tempVertexIndex[4] = { -1, -1, -1, -1 };
+				std::vector<Tri> triList;
+				std::vector<bool> triDoubleSided;
+				std::vector<std::array<int, 3>> triSourceVertexIndices;
+
+				for (PSX::InstDrawCommand& command : commandList)
+				{
+					if ((command.command & 0xFFFF0000) == 0) { continue; }
+					if (!command.readNextVertFromStackIndexFlag)
+					{
+						stack[command.stackWriteLocationIndex] = headerVertices[vertexIndex];
+						stackVertexIndex[command.stackWriteLocationIndex] = vertexIndex;
+						vertexIndex++;
+					}
+					temp[0] = temp[1]; temp[1] = temp[2]; temp[2] = temp[3];
+					temp[3] = stack[command.stackWriteLocationIndex];
+					tempVertexIndex[0] = tempVertexIndex[1];
+					tempVertexIndex[1] = tempVertexIndex[2];
+					tempVertexIndex[2] = tempVertexIndex[3];
+					tempVertexIndex[3] = stackVertexIndex[command.stackWriteLocationIndex];
+
+					int colorIdx = command.colorCoordIndex;
+					file.seekg(offLev + std::streampos(modelHeader.offColors + colorIdx * sizeof(uint32_t)));
+					PSX::Color psxCol;
+					Read(file, psxCol);
+					temp[3].color = ConvertColor(psxCol);
+
+					if (command.swapFlag) { temp[1] = temp[0]; tempVertexIndex[1] = tempVertexIndex[0]; }
+					if (command.resetFlag) { stripLength = 0; }
+
+					if (stripLength >= 2)
+					{
+						Tri tri{};
+						std::string texName = "default";
+						QuadUV uvs{};
+						int texIdx = command.texCoordIndex;
+						if (texIdx > 0)
+						{
+							file.seekg(offLev + std::streampos(modelHeader.offTexLayout + (texIdx - 1) * sizeof(uint32_t)));
+							uint32_t offLayout = 0;
+							Read(file, offLayout);
+							if (offLayout == 0) { stripLength++; continue; }
+							file.seekg(offLev + std::streampos(offLayout));
+							PSX::TextureLayout layout{};
+							Read(file, layout);
+							LayoutKey key(layout);
+							PixelBounds& bounds = m_textureToPixelBounds[key];
+							RawUV rawUV(layout);
+							uvs = ConvertUV(bounds, rawUV);
+							texName = m_materialCache[key];
+						}
+
+						tri.p[0].pos = temp[3].pos; tri.p[1].pos = temp[2].pos; tri.p[2].pos = temp[1].pos;
+						tri.p[0].color = temp[3].color; tri.p[1].color = temp[2].color; tri.p[2].color = temp[1].color;
+						tri.p[0].uv = uvs[2]; tri.p[1].uv = uvs[1]; tri.p[2].uv = uvs[0];
+						tri.texture = texName;
+						tri.doubleSided = command.noBackfaceFlag != 1;
+						triList.push_back(tri);
+
+						std::array<int, 3> src = { tempVertexIndex[3], tempVertexIndex[2], tempVertexIndex[1] };
+						if (command.normalFlipFlag)
+						{
+							Tri& last = triList.back();
+							std::swap(last.p[1].pos, last.p[2].pos);
+							std::swap(last.p[1].color, last.p[2].color);
+							std::swap(last.p[1].uv, last.p[2].uv);
+							std::swap(src[1], src[2]);
+						}
+						triSourceVertexIndices.push_back(src);
+					}
+					stripLength++;
+				}
+
+				// Decode all frames of animations
+				std::vector<ModelAnimation> animations;
+				if (!isAnimated)
+				{
+					ModelAnimation staticAnim{};
+					staticAnim.name = "";
+					staticAnim.interpolated = false;
+					staticAnim.frames.push_back(triList);
+					animations.push_back(std::move(staticAnim));
+				}
+				else
+				{
+					for (uint32_t a = 0; a < modelHeader.numAnimations; a++)
+					{
+						const PSX::ModelAnim& anim = animHeaders[a];
+						if (anim.offDeltaArray != 0)
+						{
+							printf("SKIPPING compressed animation '%.16s' on model %s\n", anim.name, modelName.c_str());
 							continue;
 						}
-							
-						Vec3 modelScale = ConvertPSXVec3(modelHeader.scale, FP_ONE_MODEL_SCALE);
 
-						// Step 1 : Decode all commands
-						file.seekg(offLev + std::streampos(modelHeader.offCommandList));
-						uint32_t colorCount = 0;
-						Read(file, colorCount);
-						std::vector<PSX::InstDrawCommand> commandList;
-						while (true)
+						ModelAnimation animation{};
+						animation.name = std::string(anim.name, strnlen(anim.name, sizeof(anim.name)));
+						animation.interpolated = (anim.numFrames & PSX::ANIM_INTERPOLATED_BIT) != 0;
+						size_t numStoredFrames = PSX::StoredFrameCount(anim.numFrames);
+
+						for (size_t f = 0; f < numStoredFrames; f++)
 						{
-							PSX::InstDrawCommand cmd{};
-							Read(file, cmd);
-							if (cmd.command == 0xFFFFFFFF)
-								break;
-							else
-								commandList.push_back(cmd);			
+							size_t offFrame = animOffsets[a] + sizeof(PSX::ModelAnim) + f * anim.frameSize;
+							file.seekg(offLev + std::streampos(offFrame));
+							PSX::ModelFrame animFrame{};
+							Read(file, animFrame);
+							std::vector<Vec3> rawVerts = DecodeFrameVertices(offFrame, animFrame);
+							std::vector<Tri> frame = triList;
+							for (size_t t = 0; t < triSourceVertexIndices.size(); t++)
+								for (int c = 0; c < 3; c++)
+									frame[t].p[c].pos = rawVerts[triSourceVertexIndices[t][c]];
+							animation.frames.push_back(frame);
 						}
-						int numVerts = 0;
-						for (PSX::InstDrawCommand& command : commandList)
-						{
-							if ((command.command & 0xFFFF0000) == 0) continue; // color-only, doesn't push
-							if (!command.readNextVertFromStackIndexFlag) numVerts++;
-						}
-
-						// Step 2: locate the source of the base / rest vertex data.
-						PSX::ModelFrame baseFrame{};
-						size_t baseFrameFileOffset = 0;
-						std::vector<PSX::ModelAnim> animHeaders;
-						std::vector<uint32_t> animOffsets;
-
-						if (!isAnimated)
-						{
-							baseFrameFileOffset = modelHeader.offFrameData;
-							file.seekg(offLev + std::streampos(baseFrameFileOffset));
-							Read(file, baseFrame);
-						}
-						else
-						{
-							if (modelHeader.numAnimations == 0) { m_instanceModels[modelKey].SetValid(false); continue; }
-							animOffsets.resize(modelHeader.numAnimations);
-							animHeaders.resize(modelHeader.numAnimations);
-							bool valid = true;
-							for (uint32_t a = 0; a < modelHeader.numAnimations; a++)
-							{
-								file.seekg(offLev + std::streampos(modelHeader.offAnimations + a * sizeof(uint32_t)));
-								Read(file, animOffsets[a]);
-								if (animOffsets[a] == 0) { valid = false; break; }
-								file.seekg(offLev + std::streampos(animOffsets[a]));
-								Read(file, animHeaders[a]);
-							}
-							if (!valid || animHeaders[0].offDeltaArray != 0)
-							{
-								m_instanceModels[modelKey].SetValid(false);
-								continue;
-							}
-							baseFrameFileOffset = animOffsets[0] + sizeof(PSX::ModelAnim);
-							file.seekg(offLev + std::streampos(baseFrameFileOffset));
-							Read(file, baseFrame);
-						}
-
-
-						// Decodes one frame's raw per-vertex positions from its own file offset.
-						auto DecodeFrameVertices = [&](size_t frameFileOffset, const PSX::ModelFrame& frame) -> std::vector<Vec3>
-							{
-								Vec3 origin = ConvertPSXVec3(frame.pos, FP_ONE_MODEL_ORIGIN);
-								std::vector<Vec3> raw(numVerts);
-								for (int vi = 0; vi < numVerts; vi++)
-								{
-									file.seekg(offLev + std::streampos(frameFileOffset + frame.vertexOffset + vi * sizeof(PSX::Vec3b)));
-									PSX::Vec3b vert;
-									Read(file, vert);
-									raw[vi] = (ConvertPSXVec3b(vert, 255) + origin) * modelScale;
-								}
-								return raw;
-							};
-
-
-						// Decode Vertices from base				
-						std::vector<Point> headerVertices;
-						for (Vec3 pos : DecodeFrameVertices(baseFrameFileOffset, baseFrame))
-						{
-							Point p{}; p.pos = pos;
-							headerVertices.push_back(p);
-						}
-
-						// Decode topology
-						std::vector<Point> stack(256);
-						std::vector<int> stackVertexIndex(256, -1);
-						int vertexIndex = 0;
-						int stripLength = 0;
-						Point temp[4] = {};
-						int tempVertexIndex[4] = { -1, -1, -1, -1 };
-						std::vector<Tri> triList;
-						std::vector<bool> triDoubleSided;
-						std::vector<std::array<int, 3>> triSourceVertexIndices;
-
-						for (PSX::InstDrawCommand& command : commandList)
-						{
-							if ((command.command & 0xFFFF0000) == 0) { continue; }
-							if (!command.readNextVertFromStackIndexFlag)
-							{
-								stack[command.stackWriteLocationIndex] = headerVertices[vertexIndex];
-								stackVertexIndex[command.stackWriteLocationIndex] = vertexIndex;
-								vertexIndex++;
-							}
-							temp[0] = temp[1]; temp[1] = temp[2]; temp[2] = temp[3];
-							temp[3] = stack[command.stackWriteLocationIndex];
-							tempVertexIndex[0] = tempVertexIndex[1];
-							tempVertexIndex[1] = tempVertexIndex[2];
-							tempVertexIndex[2] = tempVertexIndex[3];
-							tempVertexIndex[3] = stackVertexIndex[command.stackWriteLocationIndex];
-
-							int colorIdx = command.colorCoordIndex;
-							file.seekg(offLev + std::streampos(modelHeader.offColors + colorIdx * sizeof(uint32_t)));
-							PSX::Color psxCol;
-							Read(file, psxCol);
-							temp[3].color = ConvertColor(psxCol);
-
-							if (command.swapFlag) { temp[1] = temp[0]; tempVertexIndex[1] = tempVertexIndex[0]; }
-							if (command.resetFlag) { stripLength = 0; }
-
-							if (stripLength >= 2)
-							{
-								Tri tri{};
-								std::string texName = "default";
-								QuadUV uvs{};
-								int texIdx = command.texCoordIndex;
-								if (texIdx > 0)
-								{
-									file.seekg(offLev + std::streampos(modelHeader.offTexLayout + (texIdx - 1) * sizeof(uint32_t)));
-									uint32_t offLayout = 0;
-									Read(file, offLayout);
-									if (offLayout == 0) { stripLength++; continue; }
-									file.seekg(offLev + std::streampos(offLayout));
-									PSX::TextureLayout layout{};
-									Read(file, layout);
-									LayoutKey key(layout);
-									PixelBounds& bounds = m_textureToPixelBounds[key];
-									RawUV rawUV(layout);
-									uvs = ConvertUV(bounds, rawUV);
-									texName = m_materialCache[key];
-								}
-
-								tri.p[0].pos = temp[3].pos; tri.p[1].pos = temp[2].pos; tri.p[2].pos = temp[1].pos;
-								tri.p[0].color = temp[3].color; tri.p[1].color = temp[2].color; tri.p[2].color = temp[1].color;
-								tri.p[0].uv = uvs[2]; tri.p[1].uv = uvs[1]; tri.p[2].uv = uvs[0];
-								tri.texture = texName;
-								tri.doubleSided = command.noBackfaceFlag != 1;
-								triList.push_back(tri);
-
-								std::array<int, 3> src = { tempVertexIndex[3], tempVertexIndex[2], tempVertexIndex[1] };
-								if (command.normalFlipFlag)
-								{
-									Tri& last = triList.back();
-									std::swap(last.p[1].pos, last.p[2].pos);
-									std::swap(last.p[1].color, last.p[2].color);
-									std::swap(last.p[1].uv, last.p[2].uv);
-									std::swap(src[1], src[2]);
-								}
-								triSourceVertexIndices.push_back(src);
-							}
-							stripLength++;
-						}
-
-						// Decode all frames of animations
-						std::vector<ModelAnimation> animations;
-						if (!isAnimated)
-						{
-							ModelAnimation staticAnim{};
-							staticAnim.name = ""; 
-							staticAnim.interpolated = false;
-							staticAnim.frames.push_back(triList);
-							animations.push_back(std::move(staticAnim));
-						}
-						else
-						{
-							for (uint32_t a = 0; a < modelHeader.numAnimations; a++)
-							{
-								const PSX::ModelAnim& anim = animHeaders[a];
-								if (anim.offDeltaArray != 0)
-								{
-									printf("SKIPPING compressed animation '%.16s' on model %s\n", anim.name, modelName.c_str());
-									continue;
-								}
-
-								ModelAnimation animation{};
-								animation.name = std::string(anim.name, strnlen(anim.name, sizeof(anim.name)));
-								animation.interpolated = (anim.numFrames & PSX::ANIM_INTERPOLATED_BIT) != 0;
-								size_t numStoredFrames = PSX::StoredFrameCount(anim.numFrames);
-
-								for (size_t f = 0; f < numStoredFrames; f++)
-								{
-									size_t offFrame = animOffsets[a] + sizeof(PSX::ModelAnim) + f * anim.frameSize;
-									file.seekg(offLev + std::streampos(offFrame));
-									PSX::ModelFrame animFrame{};
-									Read(file, animFrame);
-									std::vector<Vec3> rawVerts = DecodeFrameVertices(offFrame, animFrame);
-									std::vector<Tri> frame = triList;
-									for (size_t t = 0; t < triSourceVertexIndices.size(); t++)
-										for (int c = 0; c < 3; c++)
-											frame[t].p[c].pos = rawVerts[triSourceVertexIndices[t][c]];
-									animation.frames.push_back(frame);
-								}
-								animations.push_back(std::move(animation));
-							}
-							if (animations.empty())
-							{
-								m_instanceModels[modelKey].SetValid(false);
-								continue;
-							}
-						}
-						m_instanceModels[modelKey].m_headers.emplace_back(modelHeader, baseFrame, colorCount, std::move(animations), isAnimated);
+						animations.push_back(std::move(animation));
+					}
+					if (animations.empty())
+					{
+						m_instanceModels[modelKey].SetValid(false);
+						continue;
 					}
 				}
+				m_instanceModels[modelKey].m_headers.emplace_back(modelHeader, baseFrame, colorCount, std::move(animations), isAnimated);
 			}
 		}
 	}
+				
+
 	// Delete invalid models
 	std::vector<uint32_t> modelToDel;
 	for (auto& [offset, key] : offsetToModelKey)
@@ -2330,7 +2314,7 @@ bool Level::LoadLEV(const std::filesystem::path& levFile)
 						qb.SetTexPath(f, m_materialToTexture[qbMatName].GetPath());
 						m_materialToQuadFaces[qbMatName].push_back(std::make_pair(i, f));
 
-						RawUV rawUV(layout); // TODO VERIFY IF WE NEED THE draworderlow
+						RawUV rawUV(layout);
 						const PixelBounds& bounds = m_textureToPixelBounds[key];
 						qb.SetFaceUVs(f, ConvertUV(bounds, rawUV));
 						continue;
@@ -3572,16 +3556,15 @@ bool Level::SaveLEV(const std::filesystem::path& path, bool useRawTextures)
 		header.offSkybox = static_cast<uint32_t>(offSkyboxData);
 	}
 
-	// Count unique models referenced by instances
 	std::unordered_set<size_t> uniqueModelKeys;
-	for (const Instance& inst : m_instances)
+	for (const auto& [key, model] : m_instanceModels)
 	{
-		if (m_instanceModels[inst.GetModelKey()].IsValid())
-			uniqueModelKeys.insert(inst.GetModelKey());
+		if (model.IsValid())
+			uniqueModelKeys.insert(key);
 		else
 		{
-			printf("WARNING : Model %s, valid : %d, header size : %zu\n", 
-				m_instanceModels[inst.GetModelKey()].GetName().c_str(), m_instanceModels[inst.GetModelKey()].IsValid(), m_instanceModels[inst.GetModelKey()].m_headers.size());
+			printf("WARNING : Model %s, invalid , header size : %zu\n",
+				model.GetName().c_str(), model.m_headers.size());
 		}
 	}
 	header.numModels = static_cast<uint32_t>(uniqueModelKeys.size());
@@ -4626,9 +4609,9 @@ bool Level::UpdateVRM()
 		for (size_t face = 0; face < NUM_FACES_QUADBLOCK + 1; face++)
 			usedMaterials.insert(quad.GetMaterial(face));
 	}
-	for (const Instance& inst : m_instances) // Model textures
+
+	for (auto& [key, model] : m_instanceModels) // Model textures
 	{
-		InstanceModel& model = m_instanceModels[inst.GetModelKey()];
 		for (InstanceModelHeader& head : model.m_headers)
 		{
 			for (Tri& tri : head.GetGeometry())
