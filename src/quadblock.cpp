@@ -458,6 +458,28 @@ Quadblock::Quadblock(const std::string& name, const std::vector<Point>& points,
 		if (vertQuadtoOBJ[uniqueQuadVertInFace] == INVALID)
 			vertQuadtoOBJ[uniqueQuadVertInFace] = vertQuadtoOBJ[prevEdgeQuadVertInFace];
 	}
+
+	// Check collision bug : Triangle collision for the "2nd half" is skipped when vert[6]==vert[8].
+	auto degenerate = [&](size_t a, size_t b, size_t c) 
+	{
+		return vertQuadtoOBJ[a] == vertQuadtoOBJ[b] || 
+				vertQuadtoOBJ[b] == vertQuadtoOBJ[c] || 
+				vertQuadtoOBJ[a] == vertQuadtoOBJ[c];
+	};
+	bool secondHalfExist = !(degenerate(7, 4, 5) && degenerate(5, 8, 7) && degenerate(2, 5, 4) && degenerate(6, 4, 7));
+	if (!secondHalfExist)
+	{
+		vertQuadtoOBJ[8] = vertQuadtoOBJ[6];
+		vertQuadtoOBJ[7] = vertQuadtoOBJ[6];
+		vertQuadtoOBJ[5] = vertQuadtoOBJ[4];
+	}
+	else
+	{
+		if (vertQuadtoOBJ[8] == vertQuadtoOBJ[6])
+			throw QuadException("Collision issue, malformed topology"); // Need to check if this is actually saveable
+	}
+
+	// Create actual vertices object from coordinates
 	for (size_t i = 0; i < NUM_VERTICES_QUADBLOCK; i++)
 	{
 		if (vertQuadtoOBJ[i] == INVALID)
