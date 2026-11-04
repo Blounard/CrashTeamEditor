@@ -20,7 +20,7 @@ struct GuiRenderSettings
 	static float camFovDeg, camZoomMult, camRotateMult, camMoveMult, camSprintMult;
 	static int camKeyForward, camKeyBack, camKeyLeft, camKeyRight, camKeyUp, camKeyDown, camKeySprint;
 	static int camOrbitMouseButton;
-	static bool showLowLOD, showWireframe, showVerts, showBackfaces, showBspRectTree, showLevel, showCheckpoints, showStartpoints, showVisTree, filterActive, showSelectedQuadblockInfo, showSkybox, showBots, showInstances, showMinimapBounds;
+	static bool showLowLOD, showWireframe, showVerts, showBackfaces, showBspRectTree, showLevel, showCheckpoints, showStartpoints, showVisTree, filterActive, showSelectedQuadblockInfo, showSkybox, showBots, showInstances, showMinimapBounds, showRenderer, showAnimatedTexture;
 	static Color defaultFilterColor, selectedCheckpointColor;
 	static const std::vector<const char*> renderTypeLabels;
 };

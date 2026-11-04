@@ -208,6 +208,8 @@ void App::InitUISettings()
 		if (renderSettings.contains("ShowBots")) { GuiRenderSettings::showBots = renderSettings["ShowBots"]; }
 		if (renderSettings.contains("ShowInstances")) { GuiRenderSettings::showInstances = renderSettings["ShowInstances"]; }
 		if (renderSettings.contains("ShowMinimapBounds")) { GuiRenderSettings::showMinimapBounds = renderSettings["ShowMinimapBounds"]; }
+		if (renderSettings.contains("ShowRenderer")) { GuiRenderSettings::showRenderer = renderSettings["ShowRenderer"]; }
+		if (renderSettings.contains("ShowAnimatedTexture")) { GuiRenderSettings::showAnimatedTexture = renderSettings["ShowAnimatedTexture"]; }
 		if (renderSettings.contains("SelectedCheckpointColor"))
 		{
 			const nlohmann::json& color = renderSettings["SelectedCheckpointColor"];
@@ -408,6 +410,8 @@ void App::SaveUISettings(bool useDefault)
 		{"ShowBots", GuiRenderSettings::showBots},
 		{"ShowInstances", GuiRenderSettings::showInstances},
 		{"ShowMinimapBounds", GuiRenderSettings::showMinimapBounds},
+		{"ShowRenderer", GuiRenderSettings::showRenderer},
+		{"ShowAnimatedTexture", GuiRenderSettings::showAnimatedTexture},
 		{"SelectedCheckpointColor", {GuiRenderSettings::selectedCheckpointColor.r, GuiRenderSettings::selectedCheckpointColor.g, GuiRenderSettings::selectedCheckpointColor.b}},
 	};
 	json["MinimapSettings"] = {

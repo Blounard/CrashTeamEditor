@@ -2083,6 +2083,7 @@ void Level::RenderUI(Renderer& renderer)
 
 			if (ImGui::TreeNodeEx("Settings", ImGuiTreeNodeFlags_DefaultOpen))
 			{
+				ImGui::Checkbox("Show Renderer", &GuiRenderSettings::showRenderer);
 				ImGui::Text("Shader:");
 				ImGui::SameLine();
 				ImGui::Combo("##Shader", &GuiRenderSettings::renderType, GuiRenderSettings::renderTypeLabels.data(), static_cast<int>(GuiRenderSettings::renderTypeLabels.size()));
@@ -2130,12 +2131,11 @@ void Level::RenderUI(Renderer& renderer)
 					checkboxPair("Show BSP", &GuiRenderSettings::showBspRectTree, "Show Vis Tree", &GuiRenderSettings::showVisTree);
 					unsigned skyboxRenderChanged = checkboxPair("Show Skybox", &GuiRenderSettings::showSkybox, "Show BotNodes", &GuiRenderSettings::showBots);
 					if (skyboxRenderChanged & REND_FLAGS_COLUMN_0) { GenerateRenderSkyboxData(); }
-					ImGui::TableNextRow();
-					ImGui::TableSetColumnIndex(0);
-					unsigned minimapBoundsChanged = checkboxPair("Show Intances", &GuiRenderSettings::showInstances, "Show Minimap Bounds", &GuiRenderSettings::showMinimapBounds);
+					unsigned minimapBoundsChanged = checkboxPair("Show Instances", &GuiRenderSettings::showInstances, "Show Minimap Bounds", &GuiRenderSettings::showMinimapBounds);
 
 					if (minimapBoundsChanged & REND_FLAGS_COLUMN_0) { GenerateRenderSkyboxData(); }
 					if (minimapBoundsChanged & REND_FLAGS_COLUMN_1) { GenerateRenderMinimapBoundsData(); }
+					checkboxPair("Show Animated Textures", &GuiRenderSettings::showAnimatedTexture, nullptr, nullptr);
 
 					ImGui::EndTable();
 				}

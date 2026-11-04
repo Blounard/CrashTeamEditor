@@ -39,7 +39,10 @@ void UI::Render()
 {
 	MainMenu();
 	m_lev.RenderUI(m_rend);
-	RenderWorld();
+	if (GuiRenderSettings::showRenderer)
+	{
+		RenderWorld();
+	}
 }
 
 void UI::MainMenu()
@@ -137,8 +140,15 @@ void UI::RenderWorld()
 
 	if (ImGui::IsKeyDown(ImGuiKey_Escape)) { m_lev.ResetRendererSelection(); }
 
-	if (m_lev.UpdateAnimTextures(m_rend.GetLastDeltaTime())) { m_lev.UpdateAnimationRenderData(); }
 
+	if (GuiRenderSettings::showAnimatedTexture)
+	{
+		if (m_lev.UpdateAnimTextures(m_rend.GetLastDeltaTime()))
+		{
+			m_lev.UpdateAnimationRenderData();
+		}
+	}
+		
 	m_rend.Render(m_lev.m_configFlags & LevConfigFlags::ENABLE_SKYBOX_GRADIENT, m_lev.m_skyGradient);
 
 	static float rollingOneSecond = 0;
