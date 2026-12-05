@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <map>
 #include <bit>
 #include <cstddef>
@@ -127,7 +128,8 @@ void Mesh::SetGeometry(const std::vector<Primitive>& primitives, unsigned render
 	m_lowLODIndices.clear();
 	m_indexCount = 0;
 	m_useLowLOD = false;
-	if (renderFlags & RenderFlags::QuadblockLod) { BuildLowLODIndices(primitives); }
+	const bool hasLODPrimitives = std::any_of(primitives.begin(), primitives.end(), [](const Primitive& primitive) { return primitive.lod != PrimitiveLOD::ALL; });
+	if ((renderFlags & RenderFlags::QuadblockLod) || hasLODPrimitives) { BuildLowLODIndices(primitives); }
 
 	UpdateMesh(data, includedDataFlags, renderFlags, shaderFlags);
 }
@@ -512,45 +514,20 @@ bool Mesh::IsRenderingPoints() const
 
 void Mesh::BuildLowLODIndices(const std::vector<Primitive>& primitives)
 {
-	unsigned triCount = 0;
-	std::vector<unsigned> primitiveBaseVertex;
-	primitiveBaseVertex.reserve(primitives.size());
+	m_highLODIndices.clear();
+	m_lowLODIndices.clear();
+	m_highLODIndices.reserve(m_triCount * 3);
+	m_lowLODIndices.reserve(m_triCount);
+
+	unsigned vertex = 0;
 	for (const Primitive& primitive : primitives)
 	{
-		primitiveBaseVertex.push_back(triCount * 3);
-		triCount += (primitive.type == PrimitiveType::QUAD) ? 2 : 1;
-	}
-
-	const unsigned vertexCount = triCount * 3;
-	m_highLODIndices.resize(vertexCount);
-	std::iota(m_highLODIndices.begin(), m_highLODIndices.end(), 0u);
-	m_lowLODIndices.clear();
-	m_lowLODIndices.reserve(vertexCount / 4);
-
-	constexpr size_t groupSize = 4;
-	for (size_t groupStart = 0; groupStart < primitives.size(); groupStart += groupSize)
-	{
-		const PrimitiveType groupType = primitives[groupStart].type;
-		const unsigned base0 = primitiveBaseVertex[groupStart];
-		const unsigned base1 = primitiveBaseVertex[groupStart + 1];
-		const unsigned base2 = primitiveBaseVertex[groupStart + 2];
-		if (groupType == PrimitiveType::QUAD)
+		const unsigned vertexCount = (primitive.type == PrimitiveType::QUAD) ? 6 : 3;
+		for (unsigned i = 0; i < vertexCount; i++)
 		{
-			const unsigned base3 = primitiveBaseVertex[groupStart + 3];
-			const unsigned v0 = base0 + 0; const unsigned v1 = base1 + 1;
-			const unsigned v2 = base2 + 2; const unsigned v3 = base3 + 5;
-			m_lowLODIndices.push_back(v0);
-			m_lowLODIndices.push_back(v1);
-			m_lowLODIndices.push_back(v2);
-			m_lowLODIndices.push_back(v1);
-			m_lowLODIndices.push_back(v3);
-			m_lowLODIndices.push_back(v2);
+			if (primitive.lod != PrimitiveLOD::LOW) { m_highLODIndices.push_back(vertex + i); }
+			if (primitive.lod != PrimitiveLOD::HIGH) { m_lowLODIndices.push_back(vertex + i); }
 		}
-		else
-		{
-			m_lowLODIndices.push_back(base0 + 0);
-			m_lowLODIndices.push_back(base1 + 1);
-			m_lowLODIndices.push_back(base2 + 2);
-		}
+		vertex += vertexCount;
 	}
 }

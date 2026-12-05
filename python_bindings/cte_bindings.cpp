@@ -369,9 +369,9 @@ void init_crashteameditor(py::module_& m)
 		.def("is_quadblock", &Quadblock::IsQuadblock)
 		.def("to_geometry", [](const Quadblock& qb, bool filterTriangles, py::object overrideUvsObj, py::object overrideTextureObj) {
 			const std::array<QuadUV, NUM_FACES_QUADBLOCK + 1>* uvsPtr = nullptr;
-			std::array<std::filesystem::path, NUM_FACES_QUADBLOCK>* texPtrs = nullptr;
+			std::array<std::filesystem::path, NUM_FACES_QUADBLOCK + 1>* texPtrs = nullptr;
 			std::array<QuadUV, NUM_FACES_QUADBLOCK + 1> uvs = {};
-			std::filesystem::path texPath;
+			std::array<std::filesystem::path, NUM_FACES_QUADBLOCK + 1> texPaths = {};
 			if (!overrideUvsObj.is_none())
 			{
 				uvs = overrideUvsObj.cast<std::array<QuadUV, NUM_FACES_QUADBLOCK + 1>>();
@@ -379,11 +379,8 @@ void init_crashteameditor(py::module_& m)
 			}
 			if (!overrideTextureObj.is_none())
 			{
-				texPath = overrideTextureObj.cast<std::filesystem::path>();
-				for (size_t f = 0; f < NUM_FACES_QUADBLOCK; f++)
-				{
-					(*texPtrs)[f] = texPath;
-				}
+				texPaths.fill(overrideTextureObj.cast<std::filesystem::path>());
+				texPtrs = &texPaths;
 			}
 			return qb.ToGeometry(filterTriangles, uvsPtr, texPtrs);
 		}, py::arg("filter_triangles") = false, py::arg("override_uvs") = py::none(), py::arg("override_texture_path") = py::none())

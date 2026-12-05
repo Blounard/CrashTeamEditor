@@ -223,6 +223,7 @@ struct Point
 };
 
 enum class PrimitiveType { TRI, QUAD, LINE };
+enum class PrimitiveLOD { ALL, HIGH, LOW };
 
 struct Primitive
 {
@@ -232,6 +233,7 @@ struct Primitive
 		, p()
 		, pointCount(pointCount)
 		, doubleSided(false)
+		, lod(PrimitiveLOD::ALL)
 	{
 	}
 
@@ -240,6 +242,7 @@ struct Primitive
 	Point p[4];
 	unsigned pointCount;
 	bool doubleSided;
+	PrimitiveLOD lod;
 };
 
 struct Tri : public Primitive
