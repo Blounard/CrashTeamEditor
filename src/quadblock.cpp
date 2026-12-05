@@ -1,11 +1,11 @@
 #include "quadblock.h"
-#include "utils.h"
 #include "settings.h"
+#include "utils.h"
 
+#include <cstring>
 #include <map>
 #include <unordered_map>
 #include <unordered_set>
-#include <cstring>
 
 Quadblock::Quadblock(const std::string& name, const std::vector<Point>& points,
 	std::vector<std::vector<size_t>>& facesIndexes, std::vector<std::vector<Vec2>>& faceUVs, std::vector<std::string>& faceMaterials,
@@ -460,12 +460,12 @@ Quadblock::Quadblock(const std::string& name, const std::vector<Point>& points,
 	}
 
 	// Check collision bug : Triangle collision for the "2nd half" is skipped when vert[6]==vert[8].
-	auto degenerate = [&](size_t a, size_t b, size_t c) 
-	{
-		return vertQuadtoOBJ[a] == vertQuadtoOBJ[b] || 
-				vertQuadtoOBJ[b] == vertQuadtoOBJ[c] || 
+	auto degenerate = [&](size_t a, size_t b, size_t c)
+		{
+			return vertQuadtoOBJ[a] == vertQuadtoOBJ[b] ||
+				vertQuadtoOBJ[b] == vertQuadtoOBJ[c] ||
 				vertQuadtoOBJ[a] == vertQuadtoOBJ[c];
-	};
+		};
 	bool secondHalfExist = !(degenerate(7, 4, 5) && degenerate(5, 8, 7) && degenerate(2, 5, 4) && degenerate(6, 4, 7));
 	if (!secondHalfExist)
 	{
@@ -935,7 +935,7 @@ const BoundingBox& Quadblock::GetBoundingBox() const
 	return m_bbox;
 }
 
-std::vector<Primitive> Quadblock::ToGeometry(bool filterTriangles, const std::array<QuadUV, NUM_FACES_QUADBLOCK + 1>* overrideUvs, const std::array<std::filesystem::path, NUM_FACES_QUADBLOCK>* overrideTexturePaths) const
+std::vector<Primitive> Quadblock::ToGeometry(bool filterTriangles, const std::array<QuadUV, NUM_FACES_QUADBLOCK + 1>* overrideUvs, const std::array<std::filesystem::path, NUM_FACES_QUADBLOCK + 1>* overrideTexturePaths) const
 {
 	if (GetHide()) { return std::vector<Primitive>(); } /* Turbo Pads */
 
@@ -983,6 +983,7 @@ std::vector<Primitive> Quadblock::ToGeometry(bool filterTriangles, const std::ar
 				quad.p[i].color = filterTriangles ? filterColor : vert.GetColor(true);
 				quad.p[i].uv = filterTriangles ? Vec2() : GetUVForVertex(faceId, vertIndex);
 			}
+			quad.lod = PrimitiveLOD::HIGH;
 			primitives.push_back(quad);
 		}
 	}
@@ -1015,9 +1016,26 @@ std::vector<Primitive> Quadblock::ToGeometry(bool filterTriangles, const std::ar
 				tri.p[i].color = filterTriangles ? filterColor : vert.GetColor(true);
 				tri.p[i].uv = filterTriangles ? Vec2() : GetUVForVertex(faceId, vertIndex);
 			}
+			tri.lod = PrimitiveLOD::HIGH;
 			primitives.push_back(tri);
 		}
 	}
+
+	constexpr int lowCorners[NUM_VERTICES_QUAD] = { 0, 2, 6, 8 };
+	const std::filesystem::path& lowTexPath = overrideTexturePaths ? (*overrideTexturePaths)[NUM_FACES_QUADBLOCK] : m_texPaths[NUM_FACES_QUADBLOCK];
+	const std::filesystem::path& lowFallbackPath = overrideTexturePaths ? (*overrideTexturePaths)[0] : m_texPaths[0];
+	Primitive low = isQuadblock ? static_cast<Primitive>(Quad()) : static_cast<Primitive>(Tri());
+	low.texture = filterTriangles ? std::string() : (lowTexPath.empty() ? lowFallbackPath : lowTexPath).string();
+	for (unsigned i = 0; i < low.pointCount; i++)
+	{
+		const Vertex& vert = m_p[lowCorners[i]];
+		low.p[i].pos = vert.m_pos;
+		low.p[i].normal = Vec3(0.0f, 1.0f, 0.0f);
+		low.p[i].color = filterTriangles ? filterColor : vert.GetColor(true);
+		low.p[i].uv = filterTriangles ? Vec2() : uvs[NUM_FACES_QUADBLOCK][i];
+	}
+	low.lod = PrimitiveLOD::LOW;
+	primitives.push_back(low);
 
 	return primitives;
 }
@@ -1114,9 +1132,9 @@ std::vector<uint8_t> Quadblock::Serialize(size_t id, size_t offTextures, const s
 		{
 			if (m_textureIDs[i] >= 0)
 				quadblock.offMidTextures[i] = static_cast<uint32_t>(offTextures + (m_textureIDs[i] * sizeof(PSX::TextureGroup)));
-		}	
+		}
 	}
-	if (m_textureIDs[4] >= 0) 
+	if (m_textureIDs[4] >= 0)
 		quadblock.offLowTexture = static_cast<uint32_t>(offTextures + (m_textureIDs[4] * sizeof(PSX::TextureGroup)));
 	quadblock.bbox.min = ConvertVec3(m_bbox.min, FP_ONE_GEO);
 	quadblock.bbox.max = ConvertVec3(m_bbox.max, FP_ONE_GEO);
@@ -1255,11 +1273,11 @@ Vec3 Quadblock::ComputeNormalVector(size_t id0, size_t id1, size_t id2) const
 
 void Quadblock::ResetUVs()
 {
-	m_uvs[0] = {Vec2(0.0f, 0.0f), Vec2(0.5f, 0.0f), Vec2(0.0f, 0.5f), Vec2(0.5f, 0.5f)};
-	m_uvs[1] = {Vec2(0.5f, 0.0f), Vec2(1.0f, 0.0f), Vec2(0.5f, 0.5f), Vec2(1.0f, 0.5f)};
-	m_uvs[2] = {Vec2(0.0f, 0.5f), Vec2(0.5f, 0.5f), Vec2(0.0f, 1.0f), Vec2(0.5f, 1.0f)};
-	m_uvs[3] = {Vec2(0.5f, 0.5f), Vec2(1.0f, 0.5f), Vec2(0.5f, 1.0f), Vec2(1.0f, 1.0f)};
-	m_uvs[4] = {Vec2(0.0f, 0.0f), Vec2(1.0f, 0.0f), Vec2(0.0f, 1.0f), Vec2(1.0f, 1.0f)};
+	m_uvs[0] = { Vec2(0.0f, 0.0f), Vec2(0.5f, 0.0f), Vec2(0.0f, 0.5f), Vec2(0.5f, 0.5f) };
+	m_uvs[1] = { Vec2(0.5f, 0.0f), Vec2(1.0f, 0.0f), Vec2(0.5f, 0.5f), Vec2(1.0f, 0.5f) };
+	m_uvs[2] = { Vec2(0.0f, 0.5f), Vec2(0.5f, 0.5f), Vec2(0.0f, 1.0f), Vec2(0.5f, 1.0f) };
+	m_uvs[3] = { Vec2(0.5f, 0.5f), Vec2(1.0f, 0.5f), Vec2(0.5f, 1.0f), Vec2(1.0f, 1.0f) };
+	m_uvs[4] = { Vec2(0.0f, 0.0f), Vec2(1.0f, 0.0f), Vec2(0.0f, 1.0f), Vec2(1.0f, 1.0f) };
 }
 
 void Quadblock::ComputeBoundingBox()

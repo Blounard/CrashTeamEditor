@@ -4816,8 +4816,8 @@ void Level::UpdateAnimationRenderData()
 			const size_t basePrimitiveIndex = qb.GetRenderPrimitiveIndex();
 			if (basePrimitiveIndex == RENDER_INDEX_NONE) { continue; }
 
-			std::array<std::filesystem::path, NUM_FACES_QUADBLOCK> texPaths{};
-			for (size_t f = 0; f < NUM_FACES_QUADBLOCK; f++)
+			std::array<std::filesystem::path, NUM_FACES_QUADBLOCK + 1> texPaths{};
+			for (size_t f = 0; f < NUM_FACES_QUADBLOCK + 1; f++)
 			{
 				texPaths[f] = textures[frame.textureIndexes[f]].GetPath();
 			}
@@ -5110,7 +5110,7 @@ void Level::GenerateRenderSelectedBlockData(const Quadblock& quadblock, const Ve
 	triangles.reserve(m_rendererSelectedQuadblockIndexes.size() * 8 + 8);
 
 	const std::filesystem::path emptyTexturePath;
-	const std::array<std::filesystem::path, NUM_FACES_QUADBLOCK> emptyTexturePaths = { emptyTexturePath, emptyTexturePath, emptyTexturePath, emptyTexturePath };
+	const std::array<std::filesystem::path, NUM_FACES_QUADBLOCK + 1> emptyTexturePaths = { emptyTexturePath, emptyTexturePath, emptyTexturePath, emptyTexturePath, emptyTexturePath };
 	const std::array<QuadUV, NUM_FACES_QUADBLOCK + 1> emptyUvs = {};
 	for (size_t index : m_rendererSelectedQuadblockIndexes)
 	{
