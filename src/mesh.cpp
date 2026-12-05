@@ -2,7 +2,6 @@
 #include <map>
 #include <bit>
 #include <cstddef>
-#include <numeric>
 
 #include "mesh.h"
 #include "vertex.h"
@@ -522,7 +521,14 @@ void Mesh::BuildLowLODIndices(const std::vector<Primitive>& primitives)
 	unsigned vertex = 0;
 	for (const Primitive& primitive : primitives)
 	{
-		const unsigned vertexCount = (primitive.type == PrimitiveType::QUAD) ? 6 : 3;
+		unsigned vertexCount = 0;
+		switch (primitive.type)
+		{
+		case PrimitiveType::QUAD: vertexCount = 6; break;
+		case PrimitiveType::TRI:
+		case PrimitiveType::LINE: vertexCount = 3; break;
+		default: break;
+		}
 		for (unsigned i = 0; i < vertexCount; i++)
 		{
 			if (primitive.lod != PrimitiveLOD::LOW) { m_highLODIndices.push_back(vertex + i); }

@@ -145,12 +145,18 @@ void init_crashteameditor(py::module_& m)
 		.value("LINE", PrimitiveType::LINE)
 		.export_values();
 
+	py::enum_<PrimitiveLOD>(m, "PrimitiveLOD")
+		.value("ALL", PrimitiveLOD::ALL)
+		.value("HIGH", PrimitiveLOD::HIGH)
+		.value("LOW", PrimitiveLOD::LOW);
+
 	py::class_<Primitive> primitive(m, "Primitive");
 	primitive
 		.def(py::init<PrimitiveType, unsigned>(), py::arg("type"), py::arg("point_count"))
 		.def_readwrite("type", &Primitive::type)
 		.def_readwrite("texture", &Primitive::texture)
 		.def_readwrite("point_count", &Primitive::pointCount)
+		.def_readwrite("lod", &Primitive::lod)
 		.def_property("p0",
 			[](Primitive& prim) -> Point& { return prim.p[0]; },
 			[](Primitive& prim, const Point& value) { prim.p[0] = value; },
