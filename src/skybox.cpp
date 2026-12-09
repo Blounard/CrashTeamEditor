@@ -86,6 +86,14 @@ bool Skybox::LoadOBJ(const std::filesystem::path& path)
 
 	if (loadedVertices.empty() || loadedIndices.empty()) { return false; }
 
+	constexpr size_t MAX_VERTICES = (std::numeric_limits<uint16_t>::max() / sizeof(PSX::SkyboxVertex)) + 1;
+	if (loadedVertices.size() > MAX_VERTICES) { return false; }
+	for (size_t i = 0; i < loadedIndices.size(); i++)
+	{
+		if ((i % PSX::SKYBOX_FACE_STRIDE) == 3) { continue; } // padding
+		if (loadedIndices[i] / sizeof(PSX::SkyboxVertex) >= loadedVertices.size()) { return false; }
+	}
+
 	m_vertices = std::move(loadedVertices);
 	m_indexBuffer = std::move(loadedIndices);
 	m_objPath = path;
@@ -159,11 +167,18 @@ void Skybox::DistributeFaces(std::vector<std::vector<uint16_t>>& segments) const
 
 	if (m_indexBuffer.empty() || m_vertices.empty()) { return; }
 
-	// Put all faces in segment 0 for now, basically always render the entire skybox
-	// TODO: implement actual segmentation based on vertex positions or other criteria if needed
-	for (size_t seg = 0; seg < PSX::NUM_SKYBOX_SEGMENTS; seg++)
+	constexpr float WEDGE = 2.0f * MATH_PI / static_cast<float>(PSX::NUM_SKYBOX_SEGMENTS);
+
+	for (size_t i = 0; i + PSX::SKYBOX_FACE_STRIDE <= m_indexBuffer.size(); i += PSX::SKYBOX_FACE_STRIDE)
 	{
-		segments[seg] = m_indexBuffer;
+		Vec3 centroid = m_vertices[m_indexBuffer[i] / sizeof(PSX::SkyboxVertex)].pos +
+						m_vertices[m_indexBuffer[i + 1] / sizeof(PSX::SkyboxVertex)].pos + 
+						m_vertices[m_indexBuffer[i + 2] / sizeof(PSX::SkyboxVertex)].pos;
+		float yaw = std::atan2(centroid.x, centroid.z);
+		if (yaw < 0.0f) { yaw += 2.0f * MATH_PI; }
+		const size_t wedge = std::min(static_cast<size_t>(yaw / WEDGE), PSX::NUM_SKYBOX_SEGMENTS - 1);
+		const size_t seg = (wedge + 6) % PSX::NUM_SKYBOX_SEGMENTS; // +6 to mimic vanilla, maybe useless, but atleast it round trip for vanilla skyboxes
+		segments[seg].insert(segments[seg].end(), m_indexBuffer.begin() + i, m_indexBuffer.begin() + i + PSX::SKYBOX_FACE_STRIDE);
 	}
 }
 
