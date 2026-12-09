@@ -145,12 +145,18 @@ void init_crashteameditor(py::module_& m)
 		.value("LINE", PrimitiveType::LINE)
 		.export_values();
 
+	py::enum_<PrimitiveLOD>(m, "PrimitiveLOD")
+		.value("ALL", PrimitiveLOD::ALL)
+		.value("HIGH", PrimitiveLOD::HIGH)
+		.value("LOW", PrimitiveLOD::LOW);
+
 	py::class_<Primitive> primitive(m, "Primitive");
 	primitive
 		.def(py::init<PrimitiveType, unsigned>(), py::arg("type"), py::arg("point_count"))
 		.def_readwrite("type", &Primitive::type)
 		.def_readwrite("texture", &Primitive::texture)
 		.def_readwrite("point_count", &Primitive::pointCount)
+		.def_readwrite("lod", &Primitive::lod)
 		.def_property("p0",
 			[](Primitive& prim) -> Point& { return prim.p[0]; },
 			[](Primitive& prim, const Point& value) { prim.p[0] = value; },
@@ -369,9 +375,9 @@ void init_crashteameditor(py::module_& m)
 		.def("is_quadblock", &Quadblock::IsQuadblock)
 		.def("to_geometry", [](const Quadblock& qb, bool filterTriangles, py::object overrideUvsObj, py::object overrideTextureObj) {
 			const std::array<QuadUV, NUM_FACES_QUADBLOCK + 1>* uvsPtr = nullptr;
-			std::array<std::filesystem::path, NUM_FACES_QUADBLOCK>* texPtrs = nullptr;
+			std::array<std::filesystem::path, NUM_FACES_QUADBLOCK + 1>* texPtrs = nullptr;
 			std::array<QuadUV, NUM_FACES_QUADBLOCK + 1> uvs = {};
-			std::filesystem::path texPath;
+			std::array<std::filesystem::path, NUM_FACES_QUADBLOCK + 1> texPaths = {};
 			if (!overrideUvsObj.is_none())
 			{
 				uvs = overrideUvsObj.cast<std::array<QuadUV, NUM_FACES_QUADBLOCK + 1>>();
@@ -379,11 +385,8 @@ void init_crashteameditor(py::module_& m)
 			}
 			if (!overrideTextureObj.is_none())
 			{
-				texPath = overrideTextureObj.cast<std::filesystem::path>();
-				for (size_t f = 0; f < NUM_FACES_QUADBLOCK; f++)
-				{
-					(*texPtrs)[f] = texPath;
-				}
+				texPaths.fill(overrideTextureObj.cast<std::filesystem::path>());
+				texPtrs = &texPaths;
 			}
 			return qb.ToGeometry(filterTriangles, uvsPtr, texPtrs);
 		}, py::arg("filter_triangles") = false, py::arg("override_uvs") = py::none(), py::arg("override_texture_path") = py::none())
