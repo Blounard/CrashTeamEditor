@@ -1,10 +1,10 @@
 #include "settings.h"
 #include "vistree.h"
-#include <omp.h>
-#include <cmath>
-#include <unordered_set>
-#include <chrono>
+
 #include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <unordered_map>
 
 bool BitMatrix::Get(size_t x, size_t y) const
 {
@@ -45,145 +45,22 @@ void BitMatrix::Clear()
 	m_data.clear();
 }
 
-static bool WorldspaceRayTriIntersection(const Vec3& worldSpaceRayOrigin, const Vec3& worldSpaceRayDir, const std::array<Vec3, 3>& tri, float& dist)
-{
-	constexpr float failsafe = 0.5f;
-	constexpr float barycentricTolerance = 0.5f;
+static constexpr float FAILSAFE = 0.5f;
 
-	Vec3 unusedNormal;
-	if (TestBarycentric(tri[0], tri[1], tri[2], worldSpaceRayOrigin, worldSpaceRayDir, dist, unusedNormal, barycentricTolerance))
+struct VisTreeScene::Ray
+{
+	Ray(const Vec3& rayOrigin, const Vec3& rayDir) : origin(rayOrigin), dir(rayDir)
 	{
-		if (dist > -failsafe)
-			return true;
+		constexpr float epsilon = 0.00001f;
+		invDir.x = 1.0f / (std::abs(dir.x) < epsilon ? epsilon : dir.x);
+		invDir.y = 1.0f / (std::abs(dir.y) < epsilon ? epsilon : dir.y);
+		invDir.z = 1.0f / (std::abs(dir.z) < epsilon ? epsilon : dir.z);
 	}
-	return false;
-}
 
-static bool RayIntersectQuadblockTest(const Vec3& worldSpaceRayOrigin, const Vec3& worldSpaceRayDir, const Quadblock& qb, float& dist)
-{
-	const std::vector<std::array<size_t, 3>>& triFacesID = qb.GetCollTriFacesIndexes();
-	for (const std::array<size_t, 3>&ids : triFacesID)
-	{
-		if (WorldspaceRayTriIntersection(worldSpaceRayOrigin, worldSpaceRayDir, qb.GetTriFace(ids[0], ids[1], ids[2]), dist)) { return true; }
-	}
-	return false;
-}
-
-// Ray-AABB intersection test using the slab method
-// Returns true if the ray intersects the bounding box, and sets dist to the distance to the nearest intersection
-static bool RayIntersectBoundingBox(const Vec3& rayOrigin, const Vec3& rayDir, const BoundingBox& bbox, float& tmin, float& tmax)
-{
-	constexpr float epsilon = 0.00001f;
-	constexpr float failsafe = 0.5f;
-
-	// Compute inverse ray direction for efficiency
-	float invDirX = 1.0f / (std::abs(rayDir.x) < epsilon ? epsilon : rayDir.x);
-	float invDirY = 1.0f / (std::abs(rayDir.y) < epsilon ? epsilon : rayDir.y);
-	float invDirZ = 1.0f / (std::abs(rayDir.z) < epsilon ? epsilon : rayDir.z);
-
-	// Compute intersection distances for each pair of slabs
-	float t1 = (bbox.min.x - rayOrigin.x) * invDirX;
-	float t2 = (bbox.max.x - rayOrigin.x) * invDirX;
-	float t3 = (bbox.min.y - rayOrigin.y) * invDirY;
-	float t4 = (bbox.max.y - rayOrigin.y) * invDirY;
-	float t5 = (bbox.min.z - rayOrigin.z) * invDirZ;
-	float t6 = (bbox.max.z - rayOrigin.z) * invDirZ;
-
-	// Find the min and max for each axis
-	tmin = std::max(std::max(std::min(t1, t2), std::min(t3, t4)), std::min(t5, t6));
-	tmax = std::min(std::min(std::max(t1, t2), std::max(t3, t4)), std::max(t5, t6));
-
-	// Failsafe : if the rayOrigin is almost inside the BBox, we return true
-	if (bbox.min.x - failsafe < rayOrigin.x && rayOrigin.x < bbox.max.x + failsafe
-		&& bbox.min.y - failsafe < rayOrigin.y && rayOrigin.y < bbox.max.y + failsafe
-		&& bbox.min.z - failsafe < rayOrigin.z && rayOrigin.z < bbox.max.z + failsafe)
-	{
-		tmin = -1.0f; // We fake tmin negative with a true return to say we are inside
-		return true;
-	}
-	// No intersection if tmax < 0 (box is behind ray) or tmin > tmax (ray misses box)
-	if (tmax < 0.0f || tmin > tmax) { return false; }
-	return true;
-}
-
-// Helper structure to store leaf data with its tmax value
-struct LeafWithDistance
-{
-	std::vector<size_t> quadIndexes; // All quads in this leaf
-	float tmax; // Distance to the far side of the leaf's bounding box
+	Vec3 origin;
+	Vec3 dir;
+	Vec3 invDir;
 };
-
-// Recursively traverse BSP tree to collect leaves with their distances
-static void GetPotentialLeavesRecursive(
-	const std::vector<Quadblock>& quadblocks,
-	const BSP* node,
-	const Vec3& rayOrigin,
-	const Vec3& rayDir,
-	const float maxDist,
-	std::vector<LeafWithDistance>& result)
-{
-	float tmin, tmax;
-	// Check if the ray intersects this node's bounding box
-	if (!RayIntersectBoundingBox(rayOrigin, rayDir, node->GetBoundingBox(), tmin, tmax)) { return; }
-
-	// Check if the node's bounding box is too far away
-	if (tmin > maxDist) { return; }
-
-	// If this is a leaf node, add it's LeafWithDistance
-	if (!node->IsBranch())
-	{
-		result.push_back({ node->GetQuadblockIndexes(), tmax });
-		return;
-	}
-
-	const BSP* leftChild = node->GetLeftChildren();
-	const BSP* rightChild = node->GetRightChildren();
-	if (leftChild != nullptr)
-	{
-		GetPotentialLeavesRecursive(quadblocks, leftChild, rayOrigin, rayDir, maxDist, result);
-	}
-
-	if (rightChild != nullptr)
-	{
-		GetPotentialLeavesRecursive(quadblocks, rightChild, rayOrigin, rayDir, maxDist, result);
-	}
-}
-
-static std::vector<size_t> GetPotentialQuadblockIndexes(
-	const std::vector<Quadblock>& quadblocks,
-	const BSP* node,
-	const Vec3& rayOrigin,
-	const Vec3& rayDir,
-	const size_t leafBID,
-	const float maxDist)
-{
-	// Return all the quadblock that can potentially block the ray, sorted by leaf's Bbox tmax. (close quads have higher chance to block the ray)
-
-	std::vector<LeafWithDistance> leavesWithDist;
-	GetPotentialLeavesRecursive(quadblocks, node, rayOrigin, rayDir, maxDist, leavesWithDist);
-
-	std::sort(leavesWithDist.begin(), leavesWithDist.end(),
-		[](const LeafWithDistance& a, const LeafWithDistance& b) { return a.tmax < b.tmax; });
-
-	std::vector<size_t> result;
-	for (const LeafWithDistance& leaf : leavesWithDist)
-	{
-		for (size_t quadID : leaf.quadIndexes)
-		{
-			const Quadblock& quad = quadblocks[quadID];
-			if (quad.GetBSPID() == leafBID || !quad.GetVisTreeTransparent())
-			{
-				// Ideally, a quad has 8 normal, but I just test 2
-				if (quad.GetDrawDoubleSided() || quad.ComputeNormalVector(0, 2, 6).Dot(rayDir) < 0 || (quad.IsQuadblock() && quad.ComputeNormalVector(2, 8, 6).Dot(rayDir) < 0))
-				{
-					result.push_back(quadID);
-				}
-			}
-		}
-	}
-
-	return result;
-}
 
 static std::vector<Vec3> GenerateSamplePointLeaf(const std::vector<Quadblock>& quadblocks, const BSP& leaf, float camera_raise, bool centerOnlySamples, bool isSource)
 {
@@ -216,7 +93,7 @@ static std::vector<Vec3> GenerateSamplePointLeaf(const std::vector<Quadblock>& q
 
 	for (size_t quadID : quadIndexes)
 	{
-		Quadblock quad = quadblocks[quadID];
+		const Quadblock& quad = quadblocks[quadID];
 		uint16_t flags = quad.GetFlags();
 		if (isSource && !(flags & QuadFlags::CAMERA_SEARCH))
 			continue;
@@ -243,12 +120,146 @@ static std::vector<Vec3> GenerateSamplePointLeaf(const std::vector<Quadblock>& q
 	return samples;
 }
 
-static float GetLeafDistanceSquared(const BSP& leaf1, const BSP& leaf2)
+VisTreeScene::VisTreeScene(const std::vector<Quadblock>& quadblocks, const BSP* root)
+{
+	constexpr float cameraHeight = 5.0f;
+
+	m_settings.centerOnlySamples = VisTreeSettings::centerOnlySamples;
+	m_settings.commutativeRays = VisTreeSettings::commutativeRays;
+	m_settings.maxDistanceSquared = VisTreeSettings::maxVisibilityDist * VisTreeSettings::maxVisibilityDist;
+	m_settings.sourceRadiusSquared = VisTreeSettings::raySourceRadius > 0 ? VisTreeSettings::raySourceRadius * VisTreeSettings::raySourceRadius : -1;
+	m_settings.targetRadiusSquared = VisTreeSettings::rayTargetRadius > 0 ? VisTreeSettings::rayTargetRadius * VisTreeSettings::rayTargetRadius : -1;
+
+	const std::vector<const BSP*> tree = root->GetTree();
+	std::unordered_map<const BSP*, size_t> nodeIndexes;
+	for (size_t i = 0; i < tree.size(); i++) { nodeIndexes[tree[i]] = i; }
+	m_nodes.resize(tree.size());
+	for (size_t i = 0; i < tree.size(); i++)
+	{
+		const BSP* bsp = tree[i];
+		Node& node = m_nodes[i];
+		node.min = bsp->GetBoundingBox().min;
+		node.max = bsp->GetBoundingBox().max;
+		if (bsp->GetLeftChildren()) { node.left = nodeIndexes[bsp->GetLeftChildren()]; m_nodes[node.left].parent = i; }
+		if (bsp->GetRightChildren()) { node.right = nodeIndexes[bsp->GetRightChildren()]; m_nodes[node.right].parent = i; }
+		if (bsp->IsBranch()) { continue; }
+
+		node.leaf = m_leaves.size();
+		Leaf& leaf = m_leaves.emplace_back();
+		leaf.node = i;
+		leaf.quadIndexes = bsp->GetQuadblockIndexes();
+		leaf.sourceSamples = GenerateSamplePointLeaf(quadblocks, *bsp, cameraHeight, m_settings.centerOnlySamples, true);
+		leaf.targetSamples = GenerateSamplePointLeaf(quadblocks, *bsp, 0.0f, m_settings.centerOnlySamples, false);
+		leaf.firstQuad = m_quads.size();
+		for (size_t quadIndex : leaf.quadIndexes)
+		{
+			const Quadblock& quadblock = quadblocks[quadIndex];
+			Quad& quad = m_quads.emplace_back();
+			quad.normals[0] = quadblock.ComputeNormalVector(0, 2, 6);
+			quad.normals[1] = quadblock.ComputeNormalVector(2, 8, 6);
+			quad.leaf = node.leaf;
+			quad.transparent = quadblock.GetVisTreeTransparent();
+			quad.doubleSided = quadblock.GetDrawDoubleSided();
+			quad.quadblock = quadblock.IsQuadblock();
+			quad.firstTriangle = m_triangles.size();
+			for (const std::array<size_t, 3>&ids : quadblock.GetCollTriFacesIndexes())
+			{
+				const std::array<Vec3, 3> tri = quadblock.GetTriFace(ids[0], ids[1], ids[2]);
+				m_triangles.push_back({ tri[0], tri[1] - tri[0], tri[2] - tri[0] });
+			}
+			quad.endTriangle = m_triangles.size();
+		}
+		leaf.endQuad = m_quads.size();
+	}
+
+	size_t order = 0;
+	std::vector<size_t> stack = { 0 };
+	while (!stack.empty())
+	{
+		const Node& node = m_nodes[stack.back()];
+		stack.pop_back();
+		if (node.leaf != NO_INDEX) { m_leaves[node.leaf].order = order++; continue; }
+		if (node.right != NO_INDEX) { stack.push_back(node.right); }
+		if (node.left != NO_INDEX) { stack.push_back(node.left); }
+	}
+}
+
+size_t VisTreeScene::GetLeafCount() const
+{
+	return m_leaves.size();
+}
+
+const std::vector<size_t>& VisTreeScene::GetLeafQuadIndexes(size_t leaf) const
+{
+	return m_leaves[leaf].quadIndexes;
+}
+
+size_t VisTreeScene::GetNodeCount() const
+{
+	return m_nodes.size();
+}
+
+// Ray-AABB intersection test using the slab method
+// Returns true if the ray intersects the bounding box, and sets tmin and tmax to the distances to its near and far side
+bool VisTreeScene::IntersectBox(const Ray& ray, const Node& node, float& tmin, float& tmax)
+{
+	const float t1 = (node.min.x - ray.origin.x) * ray.invDir.x;
+	const float t2 = (node.max.x - ray.origin.x) * ray.invDir.x;
+	const float t3 = (node.min.y - ray.origin.y) * ray.invDir.y;
+	const float t4 = (node.max.y - ray.origin.y) * ray.invDir.y;
+	const float t5 = (node.min.z - ray.origin.z) * ray.invDir.z;
+	const float t6 = (node.max.z - ray.origin.z) * ray.invDir.z;
+
+	// Find the min and max for each axis
+	tmin = std::max(std::max(std::min(t1, t2), std::min(t3, t4)), std::min(t5, t6));
+	tmax = std::min(std::min(std::max(t1, t2), std::max(t3, t4)), std::max(t5, t6));
+
+	// Failsafe : if the origin is almost inside the BBox, we return true
+	if (node.min.x - FAILSAFE < ray.origin.x && ray.origin.x < node.max.x + FAILSAFE
+		&& node.min.y - FAILSAFE < ray.origin.y && ray.origin.y < node.max.y + FAILSAFE
+		&& node.min.z - FAILSAFE < ray.origin.z && ray.origin.z < node.max.z + FAILSAFE)
+	{
+		tmin = -1.0f; // We fake tmin negative with a true return to say we are inside
+		return true;
+	}
+	// No intersection if tmax < 0 (box is behind ray) or tmin > tmax (ray misses box)
+	return !(tmax < 0.0f || tmin > tmax);
+}
+
+bool VisTreeScene::IntersectQuad(const Ray& ray, const Quad& quad, size_t targetLeaf, float& dist) const
+{
+	constexpr float barycentricTolerance = 0.5f;
+
+	if (quad.transparent && quad.leaf != targetLeaf) { return false; }
+	// Ideally, a quad has 8 normal, but I just test 2
+	if (!quad.doubleSided && !(quad.normals[0].Dot(ray.dir) < 0) && !(quad.quadblock && quad.normals[1].Dot(ray.dir) < 0)) { return false; }
+
+	for (size_t i = quad.firstTriangle; i < quad.endTriangle; i++)
+	{
+		// Same as TestBarycentric, but without the normal and with edges that are already known
+		const Triangle& triangle = m_triangles[i];
+		const Vec3 pvec = ray.dir.Cross(triangle.edge2);
+		const float det = triangle.edge1.Dot(pvec);
+		if (std::abs(det) < EPSILON) { continue; }
+		const float invDet = 1.0f / det;
+		const Vec3 tvec = ray.origin - triangle.point;
+		const float u = tvec.Dot(pvec) * invDet;
+		if (u < -barycentricTolerance || u > 1.0f + barycentricTolerance) { continue; }
+		const Vec3 qvec = tvec.Cross(triangle.edge1);
+		const float v = ray.dir.Dot(qvec) * invDet;
+		if (v < -barycentricTolerance || v > 1.0f + barycentricTolerance || u + v > 1.0f + barycentricTolerance) { continue; }
+		dist = triangle.edge2.Dot(qvec) * invDet;
+		if (dist > -FAILSAFE) { return true; }
+	}
+	return false;
+}
+
+float VisTreeScene::GetLeafDistanceSquared(size_t leaf1, size_t leaf2) const
 {
 	// Return the closest distance between the BBox of leaf1 and leaf2.
 	// Return 0.0f if they are intersecting, or one is included in the other
-	const BoundingBox& a = leaf1.GetBoundingBox();
-	const BoundingBox& b = leaf2.GetBoundingBox();
+	const Node& a = m_nodes[m_leaves[leaf1].node];
+	const Node& b = m_nodes[m_leaves[leaf2].node];
 
 	float dx = std::max({ 0.0f, b.min.x - a.max.x, a.min.x - b.max.x });
 	float dy = std::max({ 0.0f, b.min.y - a.max.y, a.min.y - b.max.y });
@@ -256,178 +267,141 @@ static float GetLeafDistanceSquared(const BSP& leaf1, const BSP& leaf2)
 	return (dx * dx + dy * dy + dz * dz);
 }
 
-BitMatrix GenerateVisTree(const std::vector<Quadblock>& quadblocks, const BSP* root)
+// True if the ray goes through the leaf and all nodes above it
+bool VisTreeScene::IsReached(const Ray& ray, size_t leaf, float maxDist) const
 {
-	auto start_time = std::chrono::high_resolution_clock::now();
-
-	const float maxDistanceSquared = VisTreeSettings::maxVisibilityDist * VisTreeSettings::maxVisibilityDist;
-	const float sourceRadiusSquared = VisTreeSettings::raySourceRadius > 0 ? VisTreeSettings::raySourceRadius * VisTreeSettings::raySourceRadius : -1;
-	const float targetRadiusSquared = VisTreeSettings::rayTargetRadius > 0 ? VisTreeSettings::rayTargetRadius * VisTreeSettings::rayTargetRadius : -1;
-	std::vector<const BSP*> leaves = root->GetLeaves();
-	BitMatrix vizMatrix = BitMatrix(leaves.size(), leaves.size());
-	const int leafCount = static_cast<int>(leaves.size());
-
-	const float cameraHeight = 5.0f;
-	const float failsafe = 0.5f;
-
-	const int quadCount = static_cast<int>(quadblocks.size());
-	std::vector<size_t> quadIndexesToLeaves(quadCount);
-	for (size_t i = 0; i < leaves.size(); i++)
+	for (size_t node = m_leaves[leaf].node; node != NO_INDEX; node = m_nodes[node].parent)
 	{
-		const std::vector<size_t>& quadIndexes = leaves[i]->GetQuadblockIndexes();
-		for (size_t index : quadIndexes) { quadIndexesToLeaves[index] = i; }
+		float tmin, tmax;
+		if (!IntersectBox(ray, m_nodes[node], tmin, tmax) || tmin > maxDist) { return false; }
 	}
+	return true;
+}
 
-	std::vector<std::vector<Vec3>> sourceSamples(leaves.size());
-	std::vector<std::vector<Vec3>> targetSamples(leaves.size());
-	for (size_t i = 0; i < leaves.size(); i++)
+// The target leaf is visible if it contains the closest quadblock the ray hits, with a tolerance in its favour.
+// tmin and tmax are the distances to the box of the target leaf.
+bool VisTreeScene::IsTargetVisible(const Ray& ray, size_t targetLeaf, float tmin, float tmax, size_t& lastBlocker) const
+{
+	// Start with the target itself: without a hit there, nothing else matters.
+	const Leaf& target = m_leaves[targetLeaf];
+	float targetDist = std::numeric_limits<float>::max();
+	float dist = 0.0f;
+	for (size_t i = target.firstQuad; i < target.endQuad; i++)
 	{
-		sourceSamples[i] = GenerateSamplePointLeaf(quadblocks, *leaves[i], cameraHeight, VisTreeSettings::centerOnlySamples, true);
-		targetSamples[i] = GenerateSamplePointLeaf(quadblocks, *leaves[i], 0.0f, VisTreeSettings::centerOnlySamples, false);
+		if (IntersectQuad(ray, m_quads[i], targetLeaf, dist)) { targetDist = std::min(targetDist, dist - FAILSAFE); }
 	}
+	if (targetDist == std::numeric_limits<float>::max() || !IsReached(ray, targetLeaf, tmax)) { return false; }
 
-	std::vector<std::vector<uint8_t>> visibilityRows(leaves.size(), std::vector<uint8_t>(leaves.size(), 0));
-#pragma omp parallel for schedule(dynamic)
-	for (int leafAInt = 0; leafAInt < leafCount; leafAInt++)
-	{
-		const size_t leafA = static_cast<size_t>(leafAInt);
-		for (int leafBInt = 0; leafBInt < leafCount; leafBInt++)
+	auto Blocks = [&](size_t quad, float leafTmax)
 		{
-			const size_t leafB = static_cast<size_t>(leafBInt);
+			if (!IntersectQuad(ray, m_quads[quad], targetLeaf, dist)) { return false; }
+			if (dist + FAILSAFE < tmin || dist < targetDist) { return true; }
+			if (dist != targetDist) { return false; }
+			// At the same distance, the leaf with the closer far side wins
+			return leafTmax != tmax ? leafTmax < tmax : m_leaves[m_quads[quad].leaf].order < target.order;
+		};
 
-			const std::vector<Vec3>& sampleA = sourceSamples[leafA];
-			const std::vector<Vec3>& sampleB = targetSamples[leafB];
-			bool foundLeafABHit = (leafA == leafB);
-			if (sampleA.empty()) { continue; } // Happen when the source leaf only has non camera search quads. Avoid setting a visibility to it.
+	// The quadblock that blocked the previous ray often blocks this one too
+	if (lastBlocker != NO_INDEX && m_quads[lastBlocker].leaf != targetLeaf && IsReached(ray, m_quads[lastBlocker].leaf, tmax))
+	{
+		float blockerTmin, blockerTmax;
+		IntersectBox(ray, m_nodes[m_leaves[m_quads[lastBlocker].leaf].node], blockerTmin, blockerTmax);
+		if (Blocks(lastBlocker, blockerTmax)) { return false; }
+	}
 
-			float distBboxsquared = GetLeafDistanceSquared(*leaves[leafA], *leaves[leafB]);
-			if (sourceRadiusSquared > distBboxsquared || targetRadiusSquared > distBboxsquared)
-			{
-				foundLeafABHit = true;
-			}
-
-			for (const Vec3& pointA : sampleA)
-			{
-				if (foundLeafABHit) { break; }
-
-				for (const Vec3& pointB : sampleB)
-				{
-					if (foundLeafABHit) { break; }
-					Vec3 directionVector = pointB - pointA;
-					if (directionVector.LengthSquared() > maxDistanceSquared) { continue; }
-					directionVector.Normalize();
-
-					// Calculate distance range to leafB's bounding box
-					float tmin, tmax;
-					const BoundingBox& bboxB = leaves[leafB]->GetBoundingBox();
-					bool intersect = RayIntersectBoundingBox(pointA, directionVector, bboxB, tmin, tmax);
-					if (!intersect)
-					{
-						// Weird edge case that shouldn't happen, but still does...
-						continue;
-					}
-					if (tmin < 0.0f)
-					{
-						// We are inside the Bbox.
-						foundLeafABHit = true;
-						break;
-					}
-
-					std::vector<size_t> potentialQuads = GetPotentialQuadblockIndexes(quadblocks, root, pointA, directionVector, leaves[leafB]->GetId(), tmax);
-
-					float closestDist = std::numeric_limits<float>::max();
-					size_t closestLeaf = leafA;
-					bool foundBlockingQuad = false;
-
-					// Single loop: test quads and check for blocking simultaneously
-					for (size_t i = 0; i < potentialQuads.size(); i++)
-					{
-						if (foundBlockingQuad) { break; }
-
-						size_t testQuadIndex = potentialQuads[i];
-						size_t quadLeaf = quadIndexesToLeaves[testQuadIndex];
-
-						float dist = 0.0f;
-						const Quadblock& testQuad = quadblocks[testQuadIndex];
-
-						if (RayIntersectQuadblockTest(pointA, directionVector, testQuad, dist))
-						{
-							// Early exit check: if quad hits before tmin and is not from leafB, it's blocking
-							if (quadLeaf != leafB && (dist + failsafe < tmin))
-							{
-								foundBlockingQuad = true;
-								break;
-							}
-
-							if (dist - (quadLeaf == leafB ? failsafe : 0.0f) < closestDist - (closestLeaf == leafB ? failsafe : 0.0f))
-							{
-								closestDist = dist;
-								closestLeaf = quadLeaf;
-							}
-						}
-					}
-
-					// If we found a blocking quad, skip to next pointB
-					if (foundBlockingQuad) { continue; }
-
-					if (closestLeaf == leafB) { foundLeafABHit = true; }
-				}
-			}
-
-			if (foundLeafABHit)
-			{
-				visibilityRows[leafA][leafB] = 1;
-				if (VisTreeSettings::commutativeRays) { visibilityRows[leafB][leafA] = 1; }
-
-				for (size_t leafA2 = 0; leafA2 < leafCount; leafA2++)
-				{
-					if (GetLeafDistanceSquared(*leaves[leafA], *leaves[leafA2]) < sourceRadiusSquared && !sourceSamples[leafA2].empty())
-					{
-						visibilityRows[leafA2][leafB] = 1;
-						if (VisTreeSettings::commutativeRays) { visibilityRows[leafB][leafA2] = 1; }
-					}
-				}
-				for (size_t leafB2 = 0; leafB2 < leafCount; leafB2++)
-				{
-					if (GetLeafDistanceSquared(*leaves[leafB], *leaves[leafB2]) < targetRadiusSquared)
-					{
-						visibilityRows[leafA][leafB2] = 1;
-						if (VisTreeSettings::commutativeRays) { visibilityRows[leafB2][leafA] = 1; }
-					}
-				}
-			}
+	struct Entry { size_t node; float tmax; };
+	thread_local std::vector<Entry> stack;
+	stack.clear();
+	auto Push = [&](size_t node)
+		{
+			float nodeTmin, nodeTmax;
+			if (node != NO_INDEX && IntersectBox(ray, m_nodes[node], nodeTmin, nodeTmax) && !(nodeTmin > tmax)) { stack.push_back({ node, nodeTmax }); }
+		};
+	Push(0);
+	while (!stack.empty())
+	{
+		const Entry entry = stack.back();
+		stack.pop_back();
+		const Node& node = m_nodes[entry.node];
+		if (node.leaf == NO_INDEX)
+		{
+			// Close quadblocks are more likely to block the ray
+			const size_t first = stack.size();
+			Push(node.right);
+			Push(node.left);
+			if (stack.size() == first + 2 && stack[first].tmax < stack[first + 1].tmax) { std::swap(stack[first], stack[first + 1]); }
+			continue;
+		}
+		if (node.leaf == targetLeaf) { continue; }
+		const Leaf& leaf = m_leaves[node.leaf];
+		for (size_t i = leaf.firstQuad; i < leaf.endQuad; i++)
+		{
+			if (Blocks(i, entry.tmax)) { lastBlocker = i; return false; }
 		}
 	}
+	return true;
+}
 
-	for (size_t leafA = 0; leafA < leaves.size(); leafA++)
+bool VisTreeScene::IsLeafVisible(size_t sourceLeaf, size_t targetLeaf, size_t& lastBlocker) const
+{
+	if (sourceLeaf == targetLeaf) { return true; }
+	const float leafDistanceSquared = GetLeafDistanceSquared(sourceLeaf, targetLeaf);
+	if (m_settings.sourceRadiusSquared > leafDistanceSquared || m_settings.targetRadiusSquared > leafDistanceSquared) { return true; }
+
+	const Node& targetNode = m_nodes[m_leaves[targetLeaf].node];
+	for (const Vec3& pointA : m_leaves[sourceLeaf].sourceSamples)
 	{
-		vizMatrix.SetRow(visibilityRows[leafA], leafA);
-	}
+		for (const Vec3& pointB : m_leaves[targetLeaf].targetSamples)
+		{
+			Vec3 directionVector = pointB - pointA;
+			if (directionVector.LengthSquared() > m_settings.maxDistanceSquared) { continue; }
+			directionVector.Normalize();
 
+			const Ray ray(pointA, directionVector);
+			float tmin, tmax;
+			if (!IntersectBox(ray, targetNode, tmin, tmax)) { continue; } // Weird edge case that shouldn't happen, but still does...
+			if (tmin < 0.0f) { return true; } // We are inside the Bbox.
+			if (std::abs(directionVector.LengthSquared() - 1.0f) > EPSILON) { continue; }
+			if (IsTargetVisible(ray, targetLeaf, tmin, tmax, lastBlocker)) { return true; }
+		}
+	}
+	return false;
+}
+
+void VisTreeScene::FillBlindLeaves(BitMatrix& vizMatrix) const
+{
 	// Extra Step : So far, a leaf with no Camera Search Flag is blind. However, a quad with no Camera Search Flag can be used for PVS
 	// if no quads with Camera Search are found nearby (the game default to driver->underDriver->pvs). This is rare but can happen, like when jumping off a cliff, over some OOB
 	// We give those leaves the visibility of the closest non blind leaf (and stays blind if none)
+	std::vector<BoundingBox> boxes;
+	for (const Leaf& leaf : m_leaves)
+	{
+		BoundingBox box;
+		box.min = m_nodes[leaf.node].min;
+		box.max = m_nodes[leaf.node].max;
+		boxes.push_back(box);
+	}
 	std::vector<bool> blindLeaves;
-	for (size_t leafA = 0; leafA < leaves.size(); leafA++)
+	for (size_t leafA = 0; leafA < m_leaves.size(); leafA++)
 	{
 		bool blind = true;
-		for (size_t leafB = 0; leafB < leaves.size(); leafB++)
+		for (size_t leafB = 0; leafB < m_leaves.size(); leafB++)
 		{
 			if (vizMatrix.Get(leafA, leafB))
 				blind = false;
 		}
 		blindLeaves.push_back(blind);
 	}
-	for (size_t leafA = 0; leafA < leaves.size(); leafA++)
+	for (size_t leafA = 0; leafA < m_leaves.size(); leafA++)
 	{
 		if (blindLeaves[leafA])
 		{
 			constexpr size_t INVALID = std::numeric_limits<size_t>::max();
 			float closestDist = std::numeric_limits<float>::max();
 			size_t closestValid = INVALID;
-			for (size_t leafB = 0; leafB < leaves.size(); leafB++)
+			for (size_t leafB = 0; leafB < m_leaves.size(); leafB++)
 			{
-				float otherDist = leaves[leafA]->GetBoundingBox().Distance(leaves[leafB]->GetBoundingBox());
+				float otherDist = boxes[leafA].Distance(boxes[leafB]);
 				if (!blindLeaves[leafB] && otherDist < closestDist)
 				{
 					closestDist = otherDist;
@@ -436,23 +410,87 @@ BitMatrix GenerateVisTree(const std::vector<Quadblock>& quadblocks, const BSP* r
 			}
 			if (closestValid != INVALID)
 			{
-				for (size_t leafB = 0; leafB < leaves.size(); leafB++)
+				for (size_t leafB = 0; leafB < m_leaves.size(); leafB++)
 				{
 					vizMatrix.Set(vizMatrix.Get(closestValid, leafB), leafA, leafB);
 				}
 			}
 		}
 	}
+}
+
+BitMatrix VisTreeScene::GenerateVisTree(VisTreeProgress* progress) const
+{
+	const int leafCount = static_cast<int>(m_leaves.size());
+
+	// Each thread only writes to the rows of its own source leaves
+	std::vector<std::vector<uint8_t>> hits(m_leaves.size(), std::vector<uint8_t>(m_leaves.size(), 0));
+	std::atomic<int> finishedLeaves = 0;
+#pragma omp parallel for schedule(dynamic)
+	for (int leafA = 0; leafA < leafCount; leafA++)
+	{
+		if (!m_leaves[leafA].sourceSamples.empty()) // Happen when the source leaf only has non camera search quads. Avoid setting a visibility to it.
+		{
+			size_t lastBlocker = NO_INDEX;
+			for (int leafB = 0; leafB < leafCount; leafB++)
+			{
+				if (progress && progress->cancel) { break; }
+				hits[leafA][leafB] = IsLeafVisible(leafA, leafB, lastBlocker) ? 1 : 0;
+			}
+		}
+		if (progress) { progress->progress = static_cast<float>(++finishedLeaves) / static_cast<float>(leafCount); }
+	}
+	if (progress && progress->cancel) { return BitMatrix(); }
+
+	std::vector<std::vector<size_t>> sourceNeighbours(m_leaves.size());
+	std::vector<std::vector<size_t>> targetNeighbours(m_leaves.size());
+	for (size_t a = 0; a < m_leaves.size(); a++)
+	{
+		for (size_t b = 0; b < m_leaves.size(); b++)
+		{
+			const float distanceSquared = GetLeafDistanceSquared(a, b);
+			if (distanceSquared < m_settings.sourceRadiusSquared && !m_leaves[b].sourceSamples.empty()) { sourceNeighbours[a].push_back(b); }
+			if (distanceSquared < m_settings.targetRadiusSquared) { targetNeighbours[a].push_back(b); }
+		}
+	}
+
+	BitMatrix vizMatrix = BitMatrix(m_leaves.size(), m_leaves.size());
+	auto SetVisible = [&](size_t source, size_t target)
+		{
+			vizMatrix.Set(true, source, target);
+			if (m_settings.commutativeRays) { vizMatrix.Set(true, target, source); }
+		};
+	for (size_t leafA = 0; leafA < m_leaves.size(); leafA++)
+	{
+		for (size_t leafB = 0; leafB < m_leaves.size(); leafB++)
+		{
+			if (!hits[leafA][leafB]) { continue; }
+			SetVisible(leafA, leafB);
+			for (size_t neighbour : sourceNeighbours[leafA]) { SetVisible(neighbour, leafB); }
+			for (size_t neighbour : targetNeighbours[leafB]) { SetVisible(leafA, neighbour); }
+		}
+	}
+	FillBlindLeaves(vizMatrix);
+	return vizMatrix;
+}
+
+BitMatrix GenerateVisTree(const std::vector<Quadblock>& quadblocks, const BSP* root)
+{
+	auto start_time = std::chrono::high_resolution_clock::now();
+
+	const VisTreeScene scene(quadblocks, root);
+	const BitMatrix vizMatrix = scene.GenerateVisTree();
+	const size_t leafCount = scene.GetLeafCount();
 
 	int count = 0;
-	for (size_t leafA = 0; leafA < leaves.size(); leafA++)
+	for (size_t leafA = 0; leafA < leafCount; leafA++)
 	{
-		for (size_t leafB = 0; leafB < leaves.size(); leafB++)
+		for (size_t leafB = 0; leafB < leafCount; leafB++)
 		{
 			if (vizMatrix.Get(leafA, leafB)) { count++; }
 		}
 	}
-	int max = static_cast<int>(leaves.size() * leaves.size());
+	int max = static_cast<int>(leafCount * leafCount);
 	float ratio = 100.0f * static_cast<float>(count) / static_cast<float>(max);
 	printf("Visibility: %d/%d,  %f%%\n", count, max, ratio);
 
