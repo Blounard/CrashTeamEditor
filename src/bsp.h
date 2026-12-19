@@ -4,6 +4,7 @@
 #include "quadblock.h"
 #include "settings.h"
 
+#include <optional>
 #include <vector>
 #include <nlohmann/json.hpp>
 
@@ -72,7 +73,7 @@ public:
 	const BoundingBox& GetBoundingBox() const;
 	const std::vector<size_t>& GetQuadblockIndexes() const;
 	const std::vector<size_t>& GetInstanceIndexes() const;
-	std::vector<size_t>& GetInstanceIndexes();
+	const BoundingBox& GetInstanceBoundingBox() const;
 	const BSP* GetLeftChildren() const;
 	const BSP* GetRightChildren() const;
 	const BSP* GetParent() const;
@@ -80,9 +81,9 @@ public:
 	std::vector<BSP*> GetTree();
 	std::vector<const BSP*> GetLeaves() const;
 	void SetQuadblockIndexes(const std::vector<size_t>& quadblockIndexes, std::vector<Quadblock>& quadblocks);
-	void SetInstanceIndexes(const std::vector<size_t>& instanceIndexes);
+	void AddInstance(size_t instanceIndex, const BoundingBox& bbox);
+	void ClearInstances();
 	void ComputeBoundingBox(const std::vector<Quadblock>& quadblocks);
-	void UpdateBoundingBox(const BoundingBox& bbox);
 	void SetParent(BSP* parent);
 	void Clear();
 	bool SplitLeafGeometry(const std::vector<Quadblock>& quadblocks, const AxisSplit axis, const float midpoint);
@@ -120,6 +121,7 @@ private:
 	BoundingBox m_bbox;
 	std::vector<size_t> m_quadblockIndexes;
 	std::vector<size_t> m_instanceIndexes;
+	std::optional<BoundingBox> m_instanceBBox; // Includes the instances, only for the lev
 	uint32_t m_offHitbox = 0;
 };
 void ResetAllBSPID();
