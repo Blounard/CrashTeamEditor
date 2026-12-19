@@ -242,11 +242,10 @@ const std::vector<size_t>& BSP::GetInstanceIndexes() const
 	return m_instanceIndexes;
 }
 
-std::vector<size_t>& BSP::GetInstanceIndexes()
+const BoundingBox& BSP::GetInstanceBoundingBox() const
 {
-	return m_instanceIndexes;
+	return m_instanceBBox ? *m_instanceBBox : m_bbox;
 }
-
 
 const BSP* BSP::GetLeftChildren() const
 {
@@ -314,9 +313,20 @@ void BSP::SetQuadblockIndexes(const std::vector<size_t>& quadblockIndexes, std::
 	}
 }
 
-void BSP::SetInstanceIndexes(const std::vector<size_t>& instanceIndexes)
+void BSP::AddInstance(size_t instanceIndex, const BoundingBox& bbox)
 {
-	m_instanceIndexes = instanceIndexes;
+	m_instanceIndexes.push_back(instanceIndex);
+	m_instanceBBox = GetInstanceBoundingBox().Union(bbox);
+	for (BSP* node = this; node->m_parent != nullptr; node = node->m_parent)
+	{
+		node->m_parent->m_instanceBBox = node->m_parent->GetInstanceBoundingBox().Union(*node->m_instanceBBox);
+	}
+}
+
+void BSP::ClearInstances()
+{
+	m_instanceIndexes.clear();
+	m_instanceBBox.reset();
 }
 
 void BSP::SetParent(BSP* parent)
@@ -341,7 +351,7 @@ void BSP::Clear()
 	m_splitPoint = 0.0f;
 	m_flags = BSPFlags::NONE;
 	m_quadblockIndexes.clear();
-	m_instanceIndexes.clear();
+	ClearInstances();
 	//g_id = 1;
 }
 
@@ -579,14 +589,6 @@ void BSP::ComputeBoundingBox(const std::vector<Quadblock>& quadblocks)
 	m_bbox = { min, max };
 }
 
-void BSP::UpdateBoundingBox(const BoundingBox& bbox)
-{
-	m_bbox = m_bbox.Union(bbox);
-	if (m_parent != nullptr)
-		m_parent->UpdateBoundingBox(m_bbox);
-}
-
-
 bool BSP::IsInvisible(const std::vector<Quadblock>& quadblocks)
 {
 	// Check if all quads in the node are invisible
@@ -615,8 +617,8 @@ std::vector<uint8_t> BSP::SerializeBranch(const std::vector<Quadblock>& quadbloc
 	std::vector<uint8_t> buffer(sizeof(branch));
 	branch.flag = m_flags;
 	branch.id = static_cast<uint16_t>(m_id);
-	branch.bbox.min = ConvertVec3(m_bbox.min, FP_ONE_GEO);
-	branch.bbox.max = ConvertVec3(m_bbox.max, FP_ONE_GEO);
+	branch.bbox.min = ConvertVec3(GetInstanceBoundingBox().min, FP_ONE_GEO);
+	branch.bbox.max = ConvertVec3(GetInstanceBoundingBox().max, FP_ONE_GEO);
 	branch.axis = { 0, 0, 0 };
 	switch (m_axis)
 	{
@@ -670,8 +672,8 @@ std::vector<uint8_t> BSP::SerializeLeaf(size_t offQuads, const std::vector<Quadb
 	else
 		leaf.flag &= ~BSPFlags::WATER;
 	leaf.id = static_cast<uint16_t>(m_id);
-	leaf.bbox.min = ConvertVec3(m_bbox.min, FP_ONE_GEO);
-	leaf.bbox.max = ConvertVec3(m_bbox.max, FP_ONE_GEO);
+	leaf.bbox.min = ConvertVec3(GetInstanceBoundingBox().min, FP_ONE_GEO);
+	leaf.bbox.max = ConvertVec3(GetInstanceBoundingBox().max, FP_ONE_GEO);
 	leaf.offHitbox = 0;
 	leaf.numQuads = static_cast<uint32_t>(m_quadblockIndexes.size());
 	leaf.offQuads = static_cast<uint32_t>(offQuads);
