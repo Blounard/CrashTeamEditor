@@ -1,3 +1,4 @@
+#include "settings.h"
 #include "visgen.h"
 
 #include <algorithm>
@@ -27,9 +28,10 @@ bool VisTreeGenerator::Start(const std::vector<Quadblock>& quadblocks, const BSP
 		return false;
 	}
 
+	m_renderer.Create();
 	m_progress.progress = 0.0f;
 	m_progress.cancel = false;
-	m_result = std::async(std::launch::async, &VisTreeGenerator::Run, this, existingVisTree);
+	m_result = std::async(std::launch::async, &VisTreeGenerator::Run, this, existingVisTree, VisTreeSettings::maxVisibilityDist);
 	return true;
 }
 
@@ -63,7 +65,7 @@ bool VisTreeGenerator::MatchesLevel(const std::vector<Quadblock>& quadblocks, co
 	return m_scene && quadblocks.size() == m_quadblocks.size() && *m_scene == VisTreeScene(quadblocks, &bsp);
 }
 
-std::unique_ptr<VisTreeResult> VisTreeGenerator::Run(const BitMatrix& existingVisTree)
+std::unique_ptr<VisTreeResult> VisTreeGenerator::Run(const BitMatrix& existingVisTree, float maxVisibilityDist)
 {
 	try
 	{
@@ -77,6 +79,22 @@ std::unique_ptr<VisTreeResult> VisTreeGenerator::Run(const BitMatrix& existingVi
 		}
 
 		result->stats = ComputeStats(result->visTree);
+		std::vector<size_t> quadToLeaf(m_quadblocks.size(), 0);
+
+		for (size_t leaf = 0; leaf < m_scene->GetLeafCount(); leaf++)
+		{
+			for (size_t quadIndex : m_scene->GetLeafQuadIndexes(leaf))
+			{
+				quadToLeaf[quadIndex] = leaf;
+			}
+		}
+
+		result->stats.missingPixels = m_renderer.Measure(m_quadblocks, quadToLeaf, result->visTree, maxVisibilityDist, m_progress.cancel);
+		if (m_progress.cancel)
+		{
+			return nullptr;
+		}
+
 		return result;
 	}
 	catch (const std::exception& e)

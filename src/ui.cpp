@@ -180,6 +180,11 @@ void UI::VisTreeWindow()
 			ImGui::Text("Leaves: %zu (%.1f quadblocks per leaf)", m_visStats.leafCount, m_visStats.quadsPerLeaf);
 			ImGui::Text("Visible on average: %.1f%% of the quadblocks", 100.0f * m_visStats.visibleQuads);
 			ImGui::Text("Visibility lists: %zu KB", m_visStats.dataSize / 1024);
+			if (m_visStats.missingPixels >= 0.0f)
+			{
+				ImGui::Text("Missing pixels: %.4f%%", 100.0f * m_visStats.missingPixels);
+				ImGui::SetItemTooltip("Share of the picture that should show a face but doesn't, at random positions above the quadblocks\nwith camera search. The camera of the game may never reach some of them.");
+			}
 			if (ImGui::TreeNode("Most expensive positions"))
 			{
 				for (const auto& [quadIndex, visibleQuads] : m_visStats.expensiveQuads)

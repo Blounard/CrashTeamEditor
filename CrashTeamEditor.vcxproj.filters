@@ -150,6 +150,9 @@
     <ClCompile Include="src\vistree.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="src\missingpixels.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="src\visgen.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -255,6 +258,9 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\vistree.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\missingpixels.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="src\visgen.h">

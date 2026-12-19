@@ -1,6 +1,7 @@
 #pragma once
 
 #include "bsp.h"
+#include "missingpixels.h"
 #include "vistree.h"
 
 #include <future>
@@ -13,6 +14,7 @@ struct VisTreeStats
 	float quadsPerLeaf = 0.0f;
 	float visibleQuads = 0.0f;
 	size_t dataSize = 0;
+	float missingPixels = -1.0f;
 	std::vector<std::pair<size_t, size_t>> expensiveQuads;
 };
 
@@ -39,10 +41,11 @@ public:
 	bool MatchesLevel(const std::vector<Quadblock>& quadblocks, const BSP& bsp) const;
 
 private:
-	std::unique_ptr<VisTreeResult> Run(const BitMatrix& existingVisTree);
+	std::unique_ptr<VisTreeResult> Run(const BitMatrix& existingVisTree, float maxVisibilityDist);
 	VisTreeStats ComputeStats(const BitMatrix& visTree) const;
 
 private:
+	MissingPixelsRenderer m_renderer;
 	std::vector<Quadblock> m_quadblocks;
 	std::unique_ptr<VisTreeScene> m_scene;
 	VisTreeProgress m_progress;
