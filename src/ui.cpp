@@ -39,6 +39,7 @@ void UI::Render()
 {
 	MainMenu();
 	m_lev.RenderUI(m_rend);
+	VisTreeWindow();
 	if (GuiRenderSettings::showRenderer)
 	{
 		RenderWorld();
@@ -119,6 +120,87 @@ void UI::MainMenu()
 		}
 		ImGui::EndMainMenuBar();
 	}
+}
+
+void UI::ApplyVisTree()
+{
+	// Don't give a vis tree to a level or a BSP it wasn't generated for
+	const bool levelUnchanged = m_visGenerator.MatchesLevel(m_lev.m_quadblocks, m_lev.m_bsp);
+	const std::unique_ptr<VisTreeResult> result = m_visGenerator.GetResult();
+	if (!result) { m_visMessage = "The generation was cancelled or failed."; return; }
+	if (!levelUnchanged) { m_visMessage = "The level or the settings were changed in the meantime, please try again."; return; }
+	if (result->generated) { m_lev.m_bspVis = result->visTree; }
+	else if (result->visTree != m_lev.m_bspVis) { m_visMessage = "The vis tree was changed in the meantime, please try again."; return; }
+	m_visStats = result->stats;
+	m_visStatsTree = result->visTree;
+	m_visMessage = "Finished successfully.";
+}
+
+void UI::VisTreeWindow()
+{
+	if (m_visGenerator.IsFinished()) { ApplyVisTree(); }
+	if (!Settings::w_bsp) { return; }
+	if (m_visStats.leafCount > 0 && m_visStatsTree != m_lev.m_bspVis) // Another level or vis tree since then
+	{
+		m_visStats = VisTreeStats();
+		m_visStatsTree.Clear();
+		m_visMessage.clear();
+	}
+
+	// Adds to the window of the level
+	if (ImGui::Begin("BSP Tree", &Settings::w_bsp))
+	{
+		auto Start = [this](const BitMatrix& existingVisTree)
+			{
+				m_visStats = VisTreeStats();
+				m_visMessage.clear();
+				if (!m_visGenerator.Start(m_lev.m_quadblocks, m_lev.m_bsp, existingVisTree)) { m_visMessage = "Failed generating the VisTree."; }
+			};
+		const bool running = m_visGenerator.IsRunning();
+		ImGui::BeginDisabled(running || m_lev.m_bsp.IsEmpty());
+		if (ImGui::Button("Generate VisTree")) { Start(BitMatrix()); }
+		ImGui::SetItemTooltip("Generating the vis tree may take several minutes, but the gameplay will be more performant.\nThe editor can be used in the meantime.");
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		ImGui::BeginDisabled(running || m_lev.m_bsp.IsEmpty() || m_lev.m_bspVis.IsEmpty());
+		if (ImGui::Button("Show Statistics")) { Start(m_lev.m_bspVis); }
+		ImGui::SetItemTooltip("Calculates the statistics of the current vis tree.");
+		ImGui::EndDisabled();
+		if (running)
+		{
+			ImGui::ProgressBar(m_visGenerator.GetProgress());
+			if (ImGui::Button("Cancel")) { m_visGenerator.Cancel(); }
+		}
+		if (!m_visMessage.empty()) { ImGui::TextWrapped("%s", m_visMessage.c_str()); }
+
+		if (m_visStats.leafCount > 0)
+		{
+			ImGui::Text("Leaves: %zu (%.1f quadblocks per leaf)", m_visStats.leafCount, m_visStats.quadsPerLeaf);
+			ImGui::Text("Visible on average: %.1f%% of the quadblocks", 100.0f * m_visStats.visibleQuads);
+			ImGui::Text("Visibility lists: %zu KB", m_visStats.dataSize / 1024);
+			if (m_visStats.missingPixels >= 0.0f)
+			{
+				ImGui::Text("Missing pixels: %.4f%%", 100.0f * m_visStats.missingPixels);
+				ImGui::SetItemTooltip("Share of the picture that should show a face but doesn't, at random positions above the quadblocks\nwith camera search. The camera of the game may never reach some of them.");
+			}
+			if (ImGui::TreeNode("Most expensive positions"))
+			{
+				for (const auto& [quadIndex, visibleQuads] : m_visStats.expensiveQuads)
+				{
+					if (quadIndex >= m_lev.m_quadblocks.size()) { continue; }
+					const Quadblock& quadblock = m_lev.m_quadblocks[quadIndex];
+					const std::string label = quadblock.GetName() + ": " + std::to_string(visibleQuads) + " quadblocks##" + std::to_string(quadIndex);
+					if (ImGui::Selectable(label.c_str()))
+					{
+						m_lev.m_rendererSelectedQuadblockIndexes = { quadIndex };
+						m_lev.GenerateRenderSelectedBlockData(quadblock, quadblock.GetCenter());
+					}
+				}
+				ImGui::TreePop();
+			}
+		}
+	}
+	ImGui::End();
 }
 
 void UI::RenderWorld()
