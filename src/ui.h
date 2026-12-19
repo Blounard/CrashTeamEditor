@@ -1,6 +1,7 @@
 #pragma once
 
 #include "level.h"
+#include "visgen.h"
 
 #include <string>
 
@@ -36,8 +37,14 @@ public:
 private:
 	void MainMenu();
 	void RenderWorld();
+	void VisTreeWindow();
+	void ApplyVisTree();
 
 private:
 	Level m_lev;
 	Renderer m_rend;
+	VisTreeGenerator m_visGenerator;
+	VisTreeStats m_visStats;
+	BitMatrix m_visStatsTree; // The vis tree that the statistics belong to
+	std::string m_visMessage;
 };

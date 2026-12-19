@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <omp.h>
 #include <unordered_map>
 
 bool BitMatrix::Get(size_t x, size_t y) const
@@ -426,7 +427,9 @@ BitMatrix VisTreeScene::GenerateVisTree(VisTreeProgress* progress) const
 	// Each thread only writes to the rows of its own source leaves
 	std::vector<std::vector<uint8_t>> hits(m_leaves.size(), std::vector<uint8_t>(m_leaves.size(), 0));
 	std::atomic<int> finishedLeaves = 0;
-#pragma omp parallel for schedule(dynamic)
+	// In the background, one thread stays free for the editor
+	const int threadCount = std::max(1, progress ? omp_get_num_procs() - 1 : omp_get_max_threads());
+#pragma omp parallel for schedule(dynamic) num_threads(threadCount)
 	for (int leafA = 0; leafA < leafCount; leafA++)
 	{
 		if (!m_leaves[leafA].sourceSamples.empty()) // Happen when the source leaf only has non camera search quads. Avoid setting a visibility to it.
