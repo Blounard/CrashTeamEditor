@@ -150,28 +150,26 @@ void UI::VisTreeWindow()
 	// Adds to the window of the level
 	if (ImGui::Begin("BSP Tree", &Settings::w_bsp))
 	{
-		ImGui::SeparatorText("Background Generation");
-		if (m_visGenerator.IsRunning())
+		auto Start = [this](const BitMatrix& existingVisTree)
+			{
+				m_visStats = VisTreeStats();
+				m_visMessage.clear();
+				if (!m_visGenerator.Start(m_lev.m_quadblocks, m_lev.m_bsp, existingVisTree)) { m_visMessage = "Failed generating the VisTree."; }
+			};
+		const bool running = m_visGenerator.IsRunning();
+		ImGui::BeginDisabled(running || m_lev.m_bsp.IsEmpty());
+		if (ImGui::Button("Generate VisTree")) { Start(BitMatrix()); }
+		ImGui::SetItemTooltip("Generating the vis tree may take several minutes, but the gameplay will be more performant.\nThe editor can be used in the meantime.");
+		ImGui::EndDisabled();
+		ImGui::SameLine();
+		ImGui::BeginDisabled(running || m_lev.m_bsp.IsEmpty() || m_lev.m_bspVis.IsEmpty());
+		if (ImGui::Button("Show Statistics")) { Start(m_lev.m_bspVis); }
+		ImGui::SetItemTooltip("Calculates the statistics of the current vis tree.");
+		ImGui::EndDisabled();
+		if (running)
 		{
 			ImGui::ProgressBar(m_visGenerator.GetProgress());
 			if (ImGui::Button("Cancel")) { m_visGenerator.Cancel(); }
-		}
-		else
-		{
-			auto Start = [this](const BitMatrix& existingVisTree)
-				{
-					m_visStats = VisTreeStats();
-					m_visMessage.clear();
-					if (!m_visGenerator.Start(m_lev.m_quadblocks, m_lev.m_bsp, existingVisTree)) { m_visMessage = "This needs a valid BSP tree."; }
-				};
-			ImGui::BeginDisabled(m_lev.m_bsp.IsEmpty());
-			if (ImGui::Button("Generate VisTree in Background")) { Start(BitMatrix()); }
-			ImGui::SetItemTooltip("Same result as the button above, but the editor can be used in the meantime.");
-			ImGui::EndDisabled();
-			ImGui::BeginDisabled(m_lev.m_bsp.IsEmpty() || m_lev.m_bspVis.IsEmpty());
-			if (ImGui::Button("Show Statistics")) { Start(m_lev.m_bspVis); }
-			ImGui::SetItemTooltip("Calculates the statistics of the current vis tree.");
-			ImGui::EndDisabled();
 		}
 		if (!m_visMessage.empty()) { ImGui::TextWrapped("%s", m_visMessage.c_str()); }
 

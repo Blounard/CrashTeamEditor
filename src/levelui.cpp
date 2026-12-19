@@ -1913,7 +1913,6 @@ void Level::RenderUI(Renderer& renderer)
 
 			static std::string buttonMessage;
 			static ButtonUI generateBSPButton = ButtonUI();
-			static ButtonUI generateVisTreeButton = ButtonUI();
 			if (ImGui::TreeNode("Advanced"))
 			{
 				if (ImGui::TreeNodeEx("BSP Settings", ImGuiTreeNodeFlags_DefaultOpen))
@@ -1946,12 +1945,6 @@ void Level::RenderUI(Renderer& renderer)
 				if (GenerateBSP()) { buttonMessage = "Successfully generated the BSP tree."; }
 				else { buttonMessage = "Failed generating the BSP tree."; }
 			}
-			if (generateVisTreeButton.Show("Generate VisTree", buttonMessage, false))
-			{
-				if (GenerateVisTreeLev()) { buttonMessage = "Successfully generated the VisTree."; }
-				else { buttonMessage = "Failed generating the VisTree."; }
-			}
-			ImGui::SetItemTooltip("Generating the vis tree may take several minutes, but the gameplay will be more performant.");
 		}
 		ImGui::End();
 	}
