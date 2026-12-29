@@ -435,6 +435,7 @@ bool Level::ReOrderBSP()
 bool Level::EmplaceInstanceBSP() //Update BSP BBox and InstancesIndexes. One Leaf for each Instance with collision
 {
 	std::vector<BSP*> nodes = m_bsp.GetTree();
+	for (BSP* node : nodes) { node->ClearInstances(); } // From the previous save
 
 	for (size_t i = 0; i < m_instances.size(); i++)
 	{
@@ -452,7 +453,7 @@ bool Level::EmplaceInstanceBSP() //Update BSP BBox and InstancesIndexes. One Lea
 		{
 			if (node->IsBranch())
 				continue;
-			float dist = node->GetBoundingBox().Distance(instCenter);
+			float dist = node->GetInstanceBoundingBox().Distance(instCenter);
 			if (dist < bestDist)
 			{
 				bestDist = dist;
@@ -461,8 +462,7 @@ bool Level::EmplaceInstanceBSP() //Update BSP BBox and InstancesIndexes. One Lea
 		}
 		if (closestLeaf != nullptr)
 		{
-			closestLeaf->UpdateBoundingBox(inst.ComputeBBox());
-			closestLeaf->GetInstanceIndexes().push_back(i);
+			closestLeaf->AddInstance(i, inst.ComputeBBox());
 		}
 	}
 	return true;
