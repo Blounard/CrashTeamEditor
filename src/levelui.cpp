@@ -1724,6 +1724,14 @@ void Level::RenderUI(Renderer& renderer)
 				}
 			}
 		}
+		if (ImGui::Button("Recompute Low LOD"))
+		{
+			for (Quadblock& quad : m_quadblocks)
+			{
+				quad.GenerateLowLOD();
+			}
+			GenerateRenderLevData();
+		}
 		ImGui::End();
 	}
 

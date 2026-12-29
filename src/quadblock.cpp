@@ -528,7 +528,7 @@ Quadblock::Quadblock(const std::string& name, const std::vector<Point>& points,
 		else
 			m_materials[quadFaceId] = faceMaterials[objFaceId];
 	}
-	m_materials[NUM_FACES_QUADBLOCK] = m_materials[0];
+	GenerateLowLOD();
 	m_filterCallback = filterCallback;
 	SetDefaultValues();
 	m_hasRawNormalData = false;
@@ -575,6 +575,13 @@ Quadblock::Quadblock(const PSX::Quadblock& quadblock, const std::vector<PSX::Ver
 	}
 	m_triblock = false;
 	m_filterCallback = filterCallback;
+}
+
+void Quadblock::GenerateLowLOD()
+{
+	m_uvs[NUM_FACES_QUADBLOCK] = { m_uvs[0][0], m_uvs[1][1], m_uvs[2][2], m_uvs[3][3] };
+	m_materials[NUM_FACES_QUADBLOCK] = m_materials[0];
+	m_texPaths[NUM_FACES_QUADBLOCK] = m_texPaths[0];
 }
 
 const std::string& Quadblock::GetName() const

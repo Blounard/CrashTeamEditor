@@ -187,7 +187,7 @@ void UI::RenderWorld()
 
 				ImGui::Text("Selected Quadblock: ID %zu", idx);
 				ImGui::Text("Name: %s", qb.GetName().c_str());
-				for (size_t face = 0; face < NUM_FACES_QUADBLOCK; face++)
+				for (size_t face = 0; face < NUM_FACES_QUADBLOCK+1; face++)
 				{
 					ImGui::Text("Material: %s", qb.GetMaterial(face).c_str());
 				}

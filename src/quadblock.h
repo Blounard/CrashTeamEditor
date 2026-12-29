@@ -116,6 +116,7 @@ public:
 		std::vector<std::vector<size_t>>& faceIndices, std::vector<std::vector<Vec2>>& faceUVs, std::vector<std::string>& faceMaterials,
 		bool hasUV, UpdateFilterCallback filterCallback);
 	Quadblock(const PSX::Quadblock& quadblock, const std::vector<PSX::Vertex>& vertices, UpdateFilterCallback filterCallback);
+	void GenerateLowLOD();
 	const std::string& GetName() const;
 	Vec3 GetCenter() const;
 	Vec3 GetNormal() const;
